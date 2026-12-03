@@ -554,7 +554,9 @@ CREATE TABLE IF NOT EXISTS pos_sales (
     payment_method  TEXT,
     subtotal        REAL,
     gst_amount      REAL,
-    total           REAL
+    total           REAL,
+    sold_at         TEXT,
+    item_count      INTEGER
 );
 
 -- POS cash refund ledger. Its own reference is the idempotency gate (a retry
@@ -627,6 +629,31 @@ CREATE TABLE IF NOT EXISTS atria_import_log (
     status          TEXT    NOT NULL DEFAULT 'OK' CHECK (status IN ('OK', 'ERROR')),
     error_message   TEXT,
     unmatched_count INTEGER NOT NULL DEFAULT 0
+);
+
+-- Hourly customer/sales figures from the ATRIA Customer Movement report
+-- (sales_dollars are GST-inclusive). Only hours with activity are stored.
+CREATE TABLE IF NOT EXISTS sales_hourly (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    sale_date          TEXT    NOT NULL,
+    hour               INTEGER NOT NULL,
+    customers          INTEGER NOT NULL,
+    sales_dollars      REAL    NOT NULL,
+    items_per_customer REAL,
+    sales_per_customer REAL,
+    imported_at        TEXT DEFAULT (datetime('now', 'localtime')),
+    UNIQUE (sale_date, hour)
+);
+CREATE INDEX IF NOT EXISTS idx_sales_hourly_date ON sales_hourly(sale_date);
+
+CREATE TABLE IF NOT EXISTS atria_hourly_import_log (
+    sale_date     TEXT PRIMARY KEY,
+    imported_at   TEXT DEFAULT (datetime('now', 'localtime')),
+    row_count     INTEGER,
+    customers     INTEGER,
+    sales_dollars REAL,
+    status        TEXT,
+    error_message TEXT
 );
 
 -- Kit / hamper recipes (parent = the finished hamper product) and the log of

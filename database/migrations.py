@@ -850,6 +850,48 @@ def migrate_v76(conn):
 # must first be opened with BackOfficePro v2.23.0 (the last release that still
 # contains the full chain) so it can be brought up to date.
 
+def migrate_v82(conn):
+    """Hourly customer/sales figures (ATRIA Customer Movement report) and a
+    separate import log, so the hourly catch-up never shares state with the
+    daily PLU import's atria_import_log."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS sales_hourly (
+            id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+            sale_date          TEXT    NOT NULL,
+            hour               INTEGER NOT NULL,
+            customers          INTEGER NOT NULL,
+            sales_dollars      REAL    NOT NULL,
+            items_per_customer REAL,
+            sales_per_customer REAL,
+            imported_at        TEXT DEFAULT (datetime('now', 'localtime')),
+            UNIQUE (sale_date, hour)
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sales_hourly_date ON sales_hourly(sale_date)")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS atria_hourly_import_log (
+            sale_date     TEXT PRIMARY KEY,
+            imported_at   TEXT DEFAULT (datetime('now', 'localtime')),
+            row_count     INTEGER,
+            customers     INTEGER,
+            sales_dollars REAL,
+            status        TEXT,
+            error_message TEXT
+        )
+    """)
+    conn.commit()
+
+
+def migrate_v83(conn):
+    """pos_sales.sold_at (local 'YYYY-MM-DD HH:MM:SS' the sale was rung up) and
+    item_count (lines on the sale), so RetailPOSPro sales can feed the hourly
+    customer/sales report. Older rows have NULLs; reports fall back to
+    received_at for the hour."""
+    _add_column(conn, "ALTER TABLE pos_sales ADD COLUMN sold_at TEXT")
+    _add_column(conn, "ALTER TABLE pos_sales ADD COLUMN item_count INTEGER")
+    conn.commit()
+
+
 _MIGRATIONS: dict[int, tuple] = {
     55: (migrate_v55, "no_negative_soh flag on departments (FRESH on); db_meta dedupe"),
     56: (migrate_v56, "online_available flag on products for shop.littleredapple.com.au"),
@@ -878,4 +920,6 @@ _MIGRATIONS: dict[int, tuple] = {
     79: (migrate_v79, "warehouse_order_include flag on products for the mobile Warehouse Order app"),
     80: (migrate_v80, "tare_g (grams) on products: container/packaging weight for future scale + label printing"),
     81: (migrate_v81, "label_formats table + shelf_life_days/date_type/label_format_id/ingredients/allergens/country_of_origin on products"),
+    82: (migrate_v82, "sales_hourly + atria_hourly_import_log for the ATRIA Customer Movement hourly import"),
+    83: (migrate_v83, "sold_at + item_count on pos_sales for the RetailPOSPro hourly report"),
 }

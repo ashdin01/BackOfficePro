@@ -269,6 +269,11 @@ def _start_atria_sync():
             if result.get('imported'):
                 from utils.stock_events import stock_events
                 stock_events.changed.emit()
+            try:
+                from scripts.fetch_atria_hourly import sync_missing_hourly_days
+                sync_missing_hourly_days(days=7)
+            except Exception:
+                logging.exception("Atria hourly sync crashed")
         except Exception:
             logging.exception("Atria sync thread crashed")
 

@@ -87,6 +87,8 @@ a = Analysis(
         # load the loose copy in scripts/ off disk), so bundle it explicitly.
         'scripts.import_sales',
         'scripts.fetch_atria_sales',
+        'scripts.fetch_atria_hourly',
+        'utils.hourly_compare_pdf',
         # Reports hub — all report screens are loaded via importlib.import_module,
         # so PyInstaller cannot detect them through static analysis.
         'controllers.report_controller',

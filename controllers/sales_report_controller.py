@@ -103,7 +103,8 @@ def get_sales_by_group(d_from: str, d_to: str, group=None) -> list:
 
 def record_pos_sale(reference: str, sale_date: str, operator: str, items: list,
                      payment_method: str = '', subtotal: float | None = None,
-                     gst_amount: float | None = None, total: float | None = None) -> bool:
+                     gst_amount: float | None = None, total: float | None = None,
+                     sold_at: str | None = None) -> bool:
     """
     Record a completed POS sale.
     items: list of {barcode, qty, line_total, description, unit_price, tax_rate}
@@ -132,7 +133,7 @@ def record_pos_sale(reference: str, sale_date: str, operator: str, items: list,
     return soh_model.record_pos_sale_atomic(
         reference, sale_date, operator, resolved_items,
         payment_method=payment_method, subtotal=subtotal,
-        gst_amount=gst_amount, total=total,
+        gst_amount=gst_amount, total=total, sold_at=sold_at,
     )
 
 

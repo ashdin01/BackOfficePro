@@ -175,6 +175,11 @@ class SalesReportView(BaseView):
             stretch_col=0)
         tabs.addTab(self.group_table, "By Sub Group")
 
+        # Tab 4: Hourly (ATRIA Customer Movement)
+        from views.reports.hourly_sales_tab import HourlySalesTab
+        self.hourly_tab = HourlySalesTab()
+        tabs.addTab(self.hourly_tab, "Hourly")
+
         layout.addWidget(tabs)
 
         self.footer_label = QLabel("")

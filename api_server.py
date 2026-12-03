@@ -495,6 +495,7 @@ def record_pos_sale():
       "subtotal":       7.27,
       "gst_amount":     0.73,
       "total":          7.99,
+      "sold_at":        "2026-04-29 14:05:31",   (optional, local time)
       "items": [
         {
           "barcode":     "9300605001234",
@@ -527,6 +528,13 @@ def record_pos_sale():
     subtotal       = _opt_float(data.get("subtotal"))
     gst_amount     = _opt_float(data.get("gst_amount"))
     total          = _opt_float(data.get("total"))
+    # Optional local time the sale was rung up, 'YYYY-MM-DD HH:MM:SS'. Bad or
+    # missing values are ignored (hourly report falls back to received_at).
+    sold_at = str(data.get("sold_at") or "").strip()
+    try:
+        datetime.strptime(sold_at, "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        sold_at = None
 
     if not reference or not sale_date or not items:
         return _err("MISSING_FIELD", "reference, sale_date, and items are required", 400)
@@ -539,7 +547,7 @@ def record_pos_sale():
     try:
         is_new = sales_ctrl.record_pos_sale(reference, sale_date, operator, items,
                                              payment_method=payment_method, subtotal=subtotal,
-                                             gst_amount=gst_amount, total=total)
+                                             gst_amount=gst_amount, total=total, sold_at=sold_at)
         return jsonify({"ok": True, "reference": reference, "duplicate": not is_new}), 200
     except sqlite3.OperationalError as e:
         if "locked" in str(e).lower():

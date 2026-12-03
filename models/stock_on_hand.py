@@ -179,7 +179,8 @@ def get_refund_header(reference: str):
 
 def record_pos_sale_atomic(reference: str, sale_date: str, operator: str, items: list,
                             payment_method: str = '', subtotal: float | None = None,
-                            gst_amount: float | None = None, total: float | None = None) -> bool:
+                            gst_amount: float | None = None, total: float | None = None,
+                            sold_at: str | None = None) -> bool:
     """
     Record a POS sale atomically.
 
@@ -210,9 +211,11 @@ def record_pos_sale_atomic(reference: str, sale_date: str, operator: str, items:
         try:
             conn.execute("""
                 INSERT INTO pos_sales
-                    (reference, sale_date, operator, payment_method, subtotal, gst_amount, total)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-            """, (reference, sale_date, operator, payment_method, subtotal, gst_amount, total))
+                    (reference, sale_date, operator, payment_method, subtotal, gst_amount, total,
+                     sold_at, item_count)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (reference, sale_date, operator, payment_method, subtotal, gst_amount, total,
+                  sold_at, len(items)))
         except sqlite3.IntegrityError:
             conn.rollback()
             return False

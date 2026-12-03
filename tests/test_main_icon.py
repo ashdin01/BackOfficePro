@@ -115,6 +115,17 @@ def test_main_calls_configure_app_style(monkeypatch):
     """main() must apply the style before building any UI, so no window is
     ever shown with the native (non-Fusion) style first."""
     import main as m
+    from PyQt6.QtWidgets import QApplication
+
+    # Reuse the test session's QApplication: letting main() construct a second
+    # one segfaults when an earlier test (qtbot) already owns an instance.
+    app = QApplication.instance() or QApplication(sys.argv)
+
+    class _ExistingApp(QApplication):
+        def __new__(cls, argv):
+            return app   # not a _ExistingApp instance, so __init__ never runs
+
+    monkeypatch.setattr("PyQt6.QtWidgets.QApplication", _ExistingApp)
 
     calls = []
     monkeypatch.setattr(m, "_configure_app_style", lambda app: calls.append("style"))
