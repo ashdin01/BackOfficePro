@@ -219,8 +219,27 @@ def _upsert_log(conn, ds, row_count, customers, sales, status, message) -> None:
     """, (ds, row_count, customers, sales, status, message))
 
 
+def record_fetch_error(day: datetime.date, message: str) -> None:
+    """Log a day that could not be downloaded or saved. Nothing new was learnt
+    about it, so a day already imported OK keeps its rows and its OK entry."""
+    conn = get_connection()
+    try:
+        ds = day.isoformat()
+        row = conn.execute(
+            "SELECT status FROM atria_hourly_import_log WHERE sale_date=?", (ds,)
+        ).fetchone()
+        if row and row["status"] == "OK":
+            logging.warning("Keeping the earlier good import for %s: %s", ds, message)
+            return
+        _upsert_log(conn, ds, 0, 0, 0.0, "ERROR", message)
+        conn.commit()
+    finally:
+        conn.release()
+
+
 def record_error(day: datetime.date, message: str) -> None:
-    """Log a failed day. Stores nothing in sales_hourly for it."""
+    """Log a report that failed to parse or add up. Stores nothing in
+    sales_hourly for that day."""
     conn = get_connection()
     try:
         conn.execute("DELETE FROM sales_hourly WHERE sale_date=?", (day.isoformat(),))
@@ -234,11 +253,32 @@ def _import_raw(day: datetime.date, raw: bytes) -> int:
     """Parse + import one day's MHTML; logs ERROR and re-raises on failure."""
     try:
         rows, totals = parse_customer_movement(raw)
-        import_day(day, rows, totals)
-        return len(rows)
     except Exception as exc:
         record_error(day, str(exc))
         raise
+    try:
+        import_day(day, rows, totals)
+    except Exception as exc:
+        _try_record_fetch_error(day, str(exc))
+        raise
+    return len(rows)
+
+
+def _try_record_fetch_error(day: datetime.date, message: str) -> None:
+    try:
+        record_fetch_error(day, message)
+    except Exception:
+        logging.exception("could not record hourly error for %s", day)
+
+
+def _fetch_and_import(day: datetime.date, get_raw) -> int:
+    """Download (via get_raw) and import one day, logging whichever step fails."""
+    try:
+        raw = get_raw()
+    except Exception as exc:
+        _try_record_fetch_error(day, str(exc))
+        raise
+    return _import_raw(day, raw)
 
 
 def _done_dates(start: datetime.date) -> set:
@@ -301,15 +341,10 @@ def sync_missing_hourly_days(days: int = 7) -> dict:
 
     for day in missing:
         try:
-            raw = fetch_day(session, day, client_id)
-            _import_raw(day, raw)
+            _fetch_and_import(day, lambda: fetch_day(session, day, client_id))
             result["imported"].append(day.isoformat())
-        except Exception as exc:
+        except Exception:
             logging.exception("Atria hourly sync: failed %s", day)
-            try:
-                record_error(day, str(exc))
-            except Exception:
-                logging.exception("could not record hourly error for %s", day)
             result["failed"].append(day.isoformat())
     return result
 
@@ -344,7 +379,7 @@ def backfill(start: datetime.date, end: datetime.date, force: bool = False) -> i
             print(f"{day} skipped (already OK)")
         else:
             try:
-                n = _import_raw(day, fetch_day(session, day, client_id))
+                n = _fetch_and_import(day, lambda: fetch_day(session, day, client_id))
                 print(f"{day} OK ({n} hours)")
             except Exception as exc:
                 bad += 1
@@ -372,11 +407,10 @@ def main(argv=None) -> int:
             logging.info("Hourly import for %s already OK", yesterday)
             return 0
         try:
-            _import_raw(yesterday, fetch_day(_new_session(), yesterday))
+            _fetch_and_import(yesterday, lambda: fetch_day(_new_session(), yesterday))
             return 0
-        except Exception as exc:
+        except Exception:
             logging.exception("Hourly import failed")
-            record_error(yesterday, str(exc))
             return 1
     except Exception:
         logging.exception("Hourly import crashed")

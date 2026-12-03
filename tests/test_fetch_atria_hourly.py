@@ -171,6 +171,55 @@ def test_october_matches_reference_csv():
         assert r["customers"] == int(c["customers"]) and abs(r["sales"] - float(c["sales"])) < 0.005
 
 
+def _down(*a, **kw):
+    raise RuntimeError("network down")
+
+
+def _log_row(db_conn, day):
+    return db_conn.execute("SELECT status, error_message FROM atria_hourly_import_log "
+                           "WHERE sale_date=?", (day.isoformat(),)).fetchone()
+
+
+class TestDownloadFailures:
+    @pytest.fixture(autouse=True)
+    def _offline(self, monkeypatch):
+        monkeypatch.setattr(H, "_new_session", lambda: object())
+        monkeypatch.setattr(F, "create_client", lambda s: "c")
+        monkeypatch.setattr(H, "fetch_day", _down)
+        monkeypatch.setattr(H, "BACKFILL_DELAY_SECONDS", 0)
+
+    def test_backfill_logs_each_failed_day(self, db_conn):
+        start, end = datetime.date(2026, 11, 1), datetime.date(2026, 11, 2)
+        assert H.backfill(start, end) == 1
+        for day in (start, end):
+            assert tuple(_log_row(db_conn, day)) == ("ERROR", "network down")
+
+    def test_forced_backfill_keeps_good_day(self, db_conn):
+        day = datetime.date(2026, 11, 30)
+        H._import_raw(day, make_mhtml(ROWS))
+        assert H.backfill(day, day, force=True) == 1
+        assert _count(db_conn) == 3 and _log_row(db_conn, day)["status"] == "OK"
+
+    def test_forced_daily_run_keeps_good_day(self, db_conn):
+        day = datetime.date.today() - datetime.timedelta(days=1)
+        H._import_raw(day, make_mhtml(ROWS))
+        assert H.main(["--force"]) == 1
+        assert _count(db_conn) == 3 and _log_row(db_conn, day)["status"] == "OK"
+
+    def test_daily_run_logs_failure(self, db_conn):
+        day = datetime.date.today() - datetime.timedelta(days=1)
+        assert H.main([]) == 1
+        assert _log_row(db_conn, day)["status"] == "ERROR"
+
+    def test_save_failure_keeps_good_day(self, db_conn, monkeypatch):
+        day = datetime.date(2026, 11, 30)
+        H._import_raw(day, make_mhtml(ROWS))
+        monkeypatch.setattr(H, "import_day", _down)
+        with pytest.raises(RuntimeError):
+            H._import_raw(day, make_mhtml(ROWS))
+        assert _count(db_conn) == 3 and _log_row(db_conn, day)["status"] == "OK"
+
+
 # ── Controller + UI ───────────────────────────────────────────────────────────
 
 class TestHourlyController:
