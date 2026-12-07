@@ -81,7 +81,7 @@ def po_order_totals(lines: list) -> dict:
     subtotal = 0.0
     gst_total = 0.0
     for line in lines:
-        total_units = int(line["ordered_qty"]) * int(line.get("pack_qty", 1))
+        total_units = float(line["ordered_qty"]) * float(line.get("pack_qty", 1))
         line_ex = float(line["unit_cost"]) * total_units
         subtotal += line_ex
         gst_total += gst_on_ex(line_ex, float(line.get("tax_rate", 0.0)))

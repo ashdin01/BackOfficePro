@@ -1,10 +1,19 @@
+from utils.quantity import as_qty
 import logging
 from database.connection import db_conn
+from config.constants import CASH_SUPPLIER_CODE
 from config.constants import (
     PO_STATUS_CANCELLED, PO_STATUS_SENT, PO_STATUS_PARTIAL,
     PO_CHARGE_TYPES, PO_CHARGE_TYPE_OTHER, PO_CHARGE_TYPE_ROUNDING,
 )
 from datetime import datetime, timedelta
+
+
+# Supplier name as shown for an order: a cash purchase shows the typed seller.
+_SUPPLIER_NAME = (
+    f"CASE WHEN s.code = '{CASH_SUPPLIER_CODE}' AND po.vendor_name <> '' "
+    "THEN 'CASH – ' || po.vendor_name ELSE s.name END"
+)
 
 
 def _validate_charges(charges: list) -> None:
@@ -70,11 +79,11 @@ def get_all(status=None, archived=False, supplier_search=None):
             params = []
 
         if supplier_search:
-            where.append("s.name LIKE ?")
+            where.append(f"{_SUPPLIER_NAME} LIKE ?")
             params.append(f"%{supplier_search}%")
 
         query = f"""
-            SELECT po.*, s.name as supplier_name
+            SELECT po.*, {_SUPPLIER_NAME} AS supplier_name
             FROM purchase_orders po
             JOIN suppliers s ON po.supplier_id = s.id
             WHERE {' AND '.join(where)}
@@ -91,8 +100,8 @@ def get_upcoming_deliveries(days=None):
         from config.constants import UPCOMING_TASKS_WINDOW_DAYS
         days = UPCOMING_TASKS_WINDOW_DAYS
     with db_conn() as conn:
-        query = """
-            SELECT po.*, s.name as supplier_name
+        query = f"""
+            SELECT po.*, {_SUPPLIER_NAME} AS supplier_name
             FROM purchase_orders po
             JOIN suppliers s ON po.supplier_id = s.id
             WHERE po.status IN ('DRAFT', 'SENT', 'PARTIAL')
@@ -105,22 +114,24 @@ def get_upcoming_deliveries(days=None):
 
 def get_by_id(po_id):
     with db_conn() as conn:
-        return conn.execute("""
-            SELECT po.*, s.name as supplier_name
+        return conn.execute(f"""
+            SELECT po.*, {_SUPPLIER_NAME} AS supplier_name
             FROM purchase_orders po
             JOIN suppliers s ON po.supplier_id = s.id
             WHERE po.id = ?
         """, (po_id,)).fetchone()
 
 
-def create(supplier_id, delivery_date=None, notes='', created_by='', po_type='PO'):
+def create(supplier_id, delivery_date=None, notes='', created_by='', po_type='PO',
+           vendor_name=''):
     with db_conn() as conn:
         po_number = _next_po_number(conn)
         conn.execute("""
             INSERT INTO purchase_orders
-                (po_number, supplier_id, delivery_date, notes, created_by, po_type)
-            VALUES (?, ?, ?, ?, ?, ?)
-        """, (po_number, supplier_id, delivery_date, notes, created_by, po_type))
+                (po_number, supplier_id, delivery_date, notes, created_by, po_type, vendor_name)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (po_number, supplier_id, delivery_date, notes, created_by, po_type,
+              (vendor_name or '').strip()))
         conn.commit()
         return conn.execute("SELECT last_insert_rowid()").fetchone()[0]
 
@@ -166,7 +177,7 @@ def reverse(po_id, reversed_by=''):
 
     with db_conn() as conn:
         po = conn.execute(
-            "SELECT po.*, s.name as supplier_name FROM purchase_orders po "
+            f"SELECT po.*, {_SUPPLIER_NAME} AS supplier_name FROM purchase_orders po "
             "JOIN suppliers s ON po.supplier_id = s.id WHERE po.id = ?",
             (po_id,)
         ).fetchone()
@@ -181,7 +192,7 @@ def reverse(po_id, reversed_by=''):
 
         src = get_source()
         for line in lines:
-            received_units = int(line['received_units'] or 0)
+            received_units = as_qty(line['received_units'])
             if received_units <= 0:
                 continue
             qty = -received_units
@@ -234,7 +245,7 @@ def get_with_supplier(po_id):
     """Return the PO row joined with supplier name as a dict, or None."""
     with db_conn() as conn:
         row = conn.execute(
-            "SELECT po.*, s.name AS supplier_name "
+            f"SELECT po.*, {_SUPPLIER_NAME} AS supplier_name "
             "FROM purchase_orders po "
             "JOIN suppliers s ON s.id = po.supplier_id "
             "WHERE po.id=?",
@@ -247,7 +258,7 @@ def get_by_po_number(po_number):
     """Return the PO joined with supplier name, looked up by po_number (case-insensitive)."""
     with db_conn() as conn:
         row = conn.execute(
-            "SELECT po.*, s.name AS supplier_name "
+            f"SELECT po.*, {_SUPPLIER_NAME} AS supplier_name "
             "FROM purchase_orders po "
             "JOIN suppliers s ON s.id = po.supplier_id "
             "WHERE UPPER(po.po_number) = UPPER(?)",
@@ -259,9 +270,9 @@ def get_by_po_number(po_number):
 def get_receivable():
     """Return SENT and PARTIAL POs with product line counts — for the mobile receive app."""
     with db_conn() as conn:
-        rows = conn.execute("""
+        rows = conn.execute(f"""
             SELECT po.id, po.po_number, po.status, po.delivery_date,
-                   po.created_at, po.notes, s.name AS supplier_name,
+                   po.created_at, po.notes, {_SUPPLIER_NAME} AS supplier_name,
                    COUNT(pl.id) FILTER (WHERE pl.is_note = 0 OR pl.is_note IS NULL)
                        AS line_count
             FROM purchase_orders po
@@ -302,7 +313,7 @@ def close_credit_atomic(po_id, po_number, line_receipts):
         for r in line_receipts:
             conn.execute(
                 "UPDATE po_lines SET received_qty=?, received_units=? WHERE id=?",
-                (r['return_cartons'], int(round(r['qty_units'])), r['line_id'])
+                (r['return_cartons'], as_qty(r['qty_units']), r['line_id'])
             )
             conn.execute("""
                 INSERT INTO stock_on_hand (barcode, quantity)
@@ -376,8 +387,8 @@ def receive_atomic(po_id, po_number, line_receipts, final_status,
         for r in line_receipts:
             fields = ["received_qty=?", "received_weight=?"]
             params = [r['new_received_qty'], r.get('new_received_weight', 0)]
-            fields.append("received_units=received_units+?")
-            params.append(int(round(r['qty_units'])))
+            fields.append("received_units=ROUND(received_units+?, 3)")
+            params.append(as_qty(r['qty_units']))
             if r['actual_cost'] is not None:
                 fields.append("actual_cost=?")
                 params.append(r['actual_cost'])
@@ -498,3 +509,15 @@ def set_invoice_number(po_id: int, invoice_number: str) -> None:
             (invoice_number, po_id)
         )
         conn.commit()
+
+
+def get_vendor_names():
+    """Seller names previously typed on cash purchases, most recent first."""
+    with db_conn() as conn:
+        rows = conn.execute("""
+            SELECT vendor_name FROM purchase_orders
+            WHERE vendor_name <> ''
+            GROUP BY vendor_name COLLATE NOCASE
+            ORDER BY MAX(id) DESC
+        """).fetchall()
+        return [r['vendor_name'] for r in rows]

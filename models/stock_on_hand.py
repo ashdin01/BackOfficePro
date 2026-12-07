@@ -5,6 +5,13 @@ from config.constants import MOVE_ADJUSTMENT_IN, MOVE_RETURN
 from database.connection import db_conn
 
 
+def sold_by_kg(conn, barcode) -> bool:
+    """True when the product's stock is held in kilograms (unit 'kg'), so
+    weighed sales must be deducted by weight rather than by sale count."""
+    row = conn.execute("SELECT unit FROM products WHERE barcode=?", (barcode,)).fetchone()
+    return bool(row) and (row['unit'] or '').strip().lower() == 'kg'
+
+
 def clamp_negative_soh(conn, barcode, reference='', created_by=''):
     """Reset a negative SOH to zero for products whose department has
     no_negative_soh set (e.g. Fresh — counts drift, so negative SOH is noise).

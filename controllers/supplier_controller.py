@@ -15,7 +15,8 @@ def create(code, name, *, contact_name='', phone='', account_number='',
            order_minimum=0, email_orders='', email_admin='', email_accounts='', email_rep='',
            online_order=0, online_order_note='', order_days='',
            order_first_monday=0, order_fortnightly_start='', delivery_days='',
-           bank_account_name='', bank_bsb='', bank_account_number='') -> None:
+           bank_account_name='', bank_bsb='', bank_account_number='',
+           trades_at_market=0) -> None:
     # All params after code/name are keyword-only (the * enforces this).
     # Passing them positionally raises TypeError immediately — don't remove the *.
     supplier_model.create(
@@ -29,6 +30,7 @@ def create(code, name, *, contact_name='', phone='', account_number='',
         order_fortnightly_start=order_fortnightly_start, delivery_days=delivery_days,
         bank_account_name=bank_account_name, bank_bsb=bank_bsb,
         bank_account_number=bank_account_number,
+        trades_at_market=trades_at_market,
     )
 
 

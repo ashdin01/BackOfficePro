@@ -2,7 +2,7 @@ from PyQt6.QtWidgets import (
     QWidget, QFormLayout,
     QPushButton, QHBoxLayout, QVBoxLayout, QMessageBox,
     QTextEdit, QLabel, QLineEdit, QDialog, QTableWidget,
-    QTableWidgetItem, QHeaderView, QFrame
+    QTableWidgetItem, QHeaderView, QFrame, QCompleter
 )
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QKeySequence, QShortcut
@@ -12,7 +12,7 @@ from views.widgets.search_bar import SearchBar
 import config.styles as styles
 import controllers.purchase_order_controller as po_ctrl
 import controllers.supplier_controller as supplier_ctrl
-from config.constants import PO_TYPES, PO_TYPE_PO
+from config.constants import PO_TYPES, PO_TYPE_PO, CASH_SUPPLIER_CODE
 
 
 class _TypeLookup(QDialog):
@@ -278,6 +278,16 @@ class POCreate(QWidget):
 
         form.addRow(sep)
         form.addRow("Supplier *", supplier_container)
+
+        # Shown only for the cash supplier: who was actually paid.
+        self.vendor_name = QLineEdit()
+        self.vendor_name.setPlaceholderText("Name of the seller")
+        self.vendor_name.setMaxLength(80)
+        completer = QCompleter(po_ctrl.get_vendor_names(), self)
+        completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.vendor_name.setCompleter(completer)
+        self.vendor_label = QLabel("Seller name *")
+        form.addRow(self.vendor_label, self.vendor_name)
         form.addRow("Notes", self.notes)
         layout.addLayout(form)
 
@@ -360,7 +370,16 @@ class POCreate(QWidget):
                 f"color:{styles.CLR_DANGER};font-weight:bold;padding:4px 2px;")
         self._update_action_buttons()
 
+    def _is_cash_supplier(self):
+        if not self._supplier_id:
+            return False
+        supplier = supplier_ctrl.get_by_id(self._supplier_id)
+        return bool(supplier) and supplier['code'] == CASH_SUPPLIER_CODE
+
     def _update_action_buttons(self):
+        is_cash = self._is_cash_supplier()
+        self.vendor_label.setVisible(is_cash)
+        self.vendor_name.setVisible(is_cash)
         code = self.type_input.text().upper().strip()
         has_supplier = self._supplier_id is not None
         # Recommended PO only makes sense for normal purchase orders
@@ -402,8 +421,15 @@ class POCreate(QWidget):
             self._select_supplier()
             return
 
+        vendor = self.vendor_name.text().strip() if self._is_cash_supplier() else ''
+        if self._is_cash_supplier() and not vendor:
+            QMessageBox.warning(self, "Validation", "Enter the seller's name for a cash purchase.")
+            self.vendor_name.setFocus()
+            return
+
         try:
             po_id = po_ctrl.create_po(
+                vendor_name=vendor,
                 supplier_id=self._supplier_id,
                 notes=self.notes.toPlainText(),
                 po_type=po_type,

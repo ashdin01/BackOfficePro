@@ -1,3 +1,4 @@
+from utils.quantity import pack_size
 from database.connection import db_conn
 
 # Units ordered / still outstanding on a line, for queries that join
@@ -5,7 +6,7 @@ from database.connection import db_conn
 # units; PO/CN store cartons. received_units is always exact units.
 _ORDERED_UNITS = ("(CASE WHEN po.po_type IN ('IO','RO') THEN pl.ordered_qty "
                   "ELSE pl.ordered_qty * COALESCE(pl.pack_qty, 1) END)")
-_OUTSTANDING_UNITS = f"({_ORDERED_UNITS} - pl.received_units)"
+_OUTSTANDING_UNITS = f"ROUND({_ORDERED_UNITS} - pl.received_units, 3)"
 
 
 def get_by_po(po_id):
@@ -50,7 +51,7 @@ def add(po_id, barcode, description, ordered_qty, unit_cost=0, notes='', pack_qt
         conn.execute("""
             INSERT INTO po_lines (po_id, barcode, description, ordered_qty, unit_cost, notes, pack_qty)
             VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (po_id, barcode, description, ordered_qty, unit_cost, notes, max(1, int(pack_qty or 1))))
+        """, (po_id, barcode, description, ordered_qty, unit_cost, notes, pack_size(pack_qty)))
         conn.commit()
 
 
@@ -64,8 +65,8 @@ def update(line_id, ordered_qty, unit_cost, notes):
 
 # received_qty -> exact units for a line, by PO type (IO/RO already hold units).
 _UNITS_FROM_QTY_SQL = (
-    "CAST(ROUND(CASE WHEN (SELECT po_type FROM purchase_orders WHERE id = po_lines.po_id)"
-    " IN ('IO','RO') THEN ? ELSE ? * COALESCE(pack_qty, 1) END) AS INTEGER)"
+    "ROUND(CASE WHEN (SELECT po_type FROM purchase_orders WHERE id = po_lines.po_id)"
+    " IN ('IO','RO') THEN ? ELSE ? * COALESCE(pack_qty, 1) END, 3)"
 )
 
 
@@ -237,8 +238,9 @@ def get_on_order_detail(barcode) -> list:
     with db_conn() as conn:
         rows = conn.execute(
             "SELECT po.po_number, po.po_type, po.status, "
-            "COALESCE(s.name, '—') AS supplier_name, "
-            f"CAST({_OUTSTANDING_UNITS} AS INTEGER) AS qty_units "
+            "CASE WHEN s.code = 'CASH' AND po.vendor_name <> '' "
+            "THEN 'CASH – ' || po.vendor_name ELSE COALESCE(s.name, '—') END AS supplier_name, "
+            f"ROUND({_OUTSTANDING_UNITS}, 3) AS qty_units "
             "FROM po_lines pl "
             "JOIN purchase_orders po ON po.id = pl.po_id "
             "LEFT JOIN suppliers s ON s.id = po.supplier_id "

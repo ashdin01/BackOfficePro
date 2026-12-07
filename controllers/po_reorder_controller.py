@@ -1,4 +1,5 @@
 """Reorder recommendation and demand-forecast logic for purchase orders."""
+from utils.quantity import pack_size
 import math
 from datetime import date, timedelta
 import models.po_lines as lines_model
@@ -187,7 +188,7 @@ def get_milk_order_recommendations(supplier_id) -> list[dict]:
         min_units       = max(0.0, reorder_min - max(0.0, projected_stock))
         needed_units    = max(forecast_units, min_units)
         floor_applied   = min_units > forecast_units
-        pack_qty        = max(1, int(p['pack_qty']))
+        pack_qty        = pack_size(p['pack_qty'])
         cartons         = math.ceil(needed_units / pack_qty - 1e-9)
         if cartons <= 0:
             continue
@@ -283,7 +284,7 @@ def auto_populate_po_lines(po_id, supplier_id) -> str:
     # Standard reorder points (skip milk products already added)
     recs = [r for r in get_reorder_recommendations(supplier_id) if r['barcode'] not in milk_barcodes]
     for r in recs:
-        pack_qty  = int(r['pack_qty']) if r['pack_qty'] else 1
+        pack_qty  = pack_size(r['pack_qty'])
         pack_unit = r['pack_unit'] or 'EA'
         order_units = calc_order_units(r['reorder_max'], 0, r['effective_stock'])
         lines_model.add(
@@ -300,7 +301,7 @@ def auto_populate_po_lines(po_id, supplier_id) -> str:
     for ar in get_auto_reorder_items(supplier_id):
         if ar['barcode'] in existing_barcodes:
             continue
-        auto_pack_qty = int(ar['pack_qty']) if ar['pack_qty'] else 1
+        auto_pack_qty = pack_size(ar['pack_qty'])
         lines_model.add(
             po_id=po_id, barcode=ar['barcode'], description=ar['description'],
             ordered_qty=1, unit_cost=ar['cost_price'],
@@ -330,7 +331,7 @@ def reload_reorder_recommendations(po_id, supplier_id) -> int | None:
     if not new_recs:
         return 0
     for r in new_recs:
-        pack_qty  = int(r['pack_qty']) if r['pack_qty'] else 1
+        pack_qty  = pack_size(r['pack_qty'])
         pack_unit = r['pack_unit'] or 'EA'
         order_units = calc_order_units(r['reorder_max'], 0, r['effective_stock'])
         lines_model.add(
@@ -379,11 +380,11 @@ def lookup_product_for_po(barcode, po_id, supplier_id, unit_mode) -> dict | None
     # a product can be linked to multiple suppliers with different codes
     # and pack sizes (e.g. a case of 12 from one, a case of 6 from another).
     if supplier_link:
-        pack_qty     = int(supplier_link['pack_qty']) or 1
+        pack_qty     = pack_size(supplier_link['pack_qty'])
         pack_unit    = supplier_link['pack_unit'] or 'EA'
         supplier_sku = supplier_link['supplier_sku'] or ''
     else:
-        pack_qty     = int(product['pack_qty']) if product['pack_qty'] else 1
+        pack_qty     = pack_size(product['pack_qty'])
         pack_unit    = product['pack_unit'] or 'EA'
         supplier_sku = product['supplier_sku'] or ''
     reorder_point = int(product['reorder_point'])

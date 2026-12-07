@@ -4,6 +4,7 @@ Reorder/forecast logic lives in po_reorder_controller.
 PDF/email/CSV export lives in po_export_controller.
 Both are re-exported here so existing callers are unaffected.
 """
+from utils.quantity import pack_size
 import models.po_charges as charges_model
 import models.po_lines as lines_model
 import models.purchase_order as po_model
@@ -99,9 +100,15 @@ def get_receivable_pos() -> list[dict]:
     return po_model.get_receivable()
 
 
-def create_po(supplier_id, delivery_date=None, notes='', created_by='', po_type='PO') -> int:
+def create_po(supplier_id, delivery_date=None, notes='', created_by='', po_type='PO',
+              vendor_name='') -> int:
     return po_model.create(supplier_id, delivery_date=delivery_date,
-                           notes=notes, created_by=created_by, po_type=po_type)
+                           notes=notes, created_by=created_by, po_type=po_type,
+                           vendor_name=vendor_name)
+
+
+def get_vendor_names() -> list[str]:
+    return po_model.get_vendor_names()
 
 
 # ── Order Prep (market order preparation, mobile) ─────────────────────────────
@@ -150,13 +157,13 @@ def create_order_prep_draft(supplier_id, lines, notes='', created_by='Android') 
         if not product:
             raise ValueError(f"Unknown barcode: {barcode}")
         supplier_link = ps_model.get_for_barcode_and_supplier(barcode, supplier_id)
-        pack_qty = int(supplier_link['pack_qty']) if supplier_link else int(product['pack_qty'] or 1)
+        pack_qty = pack_size((supplier_link or product)['pack_qty'])
         resolved.append({
             'barcode':     barcode,
             'description': product['description'],
             'cartons':     cartons,
             'unit_cost':   product['cost_price'] or 0,
-            'pack_qty':    max(1, pack_qty),
+            'pack_qty':    pack_qty,
         })
     if not resolved:
         raise ValueError("No lines with quantity > 0")

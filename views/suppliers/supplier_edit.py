@@ -1,3 +1,4 @@
+from config.constants import CASH_SUPPLIER_CODE
 from PyQt6.QtWidgets import (
     QWidget, QFormLayout, QLineEdit, QPushButton,
     QHBoxLayout, QVBoxLayout, QMessageBox, QCheckBox,
@@ -65,8 +66,10 @@ class SupplierEdit(KeyboardMixin, QWidget):
         self.notes.setMaximumHeight(80)
         self.active  = QCheckBox("Active")
         self.active.setChecked(True)
+        self.trades_at_market = QCheckBox("Sells at the wholesale market")
 
         details_form.addRow("Code *",         self.code)
+        details_form.addRow("Market",         self.trades_at_market)
         details_form.addRow("Company Name *", self.name)
         details_form.addRow("ABN",            self.abn)
         details_form.addRow("Contact Name",   self.contact)
@@ -248,7 +251,7 @@ class SupplierEdit(KeyboardMixin, QWidget):
             self.order_minimum, self.account, self.terms, self.address, self.notes,
             self.active, self.rep_name, self.rep_phone,
             self.email_orders, self.email_admin, self.email_accounts, self.email_rep,
-            self.online_order, self.online_order_note,
+            self.online_order, self.online_order_note, self.trades_at_market,
             self.order_fortnightly, self.order_fortnightly_start,
             self.order_first_monday,
         ]
@@ -346,6 +349,11 @@ class SupplierEdit(KeyboardMixin, QWidget):
         self.email_admin.setText(s['email_admin'] if 'email_admin' in keys else '')
         self.email_accounts.setText(s['email_accounts'] if 'email_accounts' in keys else '')
         self.email_rep.setText(s['email_rep'] if 'email_rep' in keys else '')
+
+        self.trades_at_market.setChecked(bool(s['trades_at_market']) if 'trades_at_market' in keys else False)
+        # Orders recognise the cash supplier by its code, so it stays fixed.
+        if s['code'] == CASH_SUPPLIER_CODE:
+            self.code.setReadOnly(True)
 
         is_online = bool(s['online_order']) if 'online_order' in keys else False
         self.online_order.setChecked(is_online)
@@ -464,6 +472,7 @@ class SupplierEdit(KeyboardMixin, QWidget):
                     email_admin=email_admin,
                     email_accounts=email_accounts,
                     email_rep=email_rep,
+                    trades_at_market=int(self.trades_at_market.isChecked()),
                     online_order=int(self.online_order.isChecked()),
                     online_order_note=self.online_order_note.toPlainText().strip(),
                     order_days=order_days,
@@ -491,6 +500,7 @@ class SupplierEdit(KeyboardMixin, QWidget):
                     email_admin=email_admin,
                     email_accounts=email_accounts,
                     email_rep=email_rep,
+                    trades_at_market=int(self.trades_at_market.isChecked()),
                     online_order=int(self.online_order.isChecked()),
                     online_order_note=self.online_order_note.toPlainText().strip(),
                     order_days=order_days,

@@ -1,4 +1,5 @@
 """PDF, email, and CSV export for purchase orders."""
+from utils.quantity import as_qty, line_pack_size
 import csv
 import logging
 import os
@@ -63,10 +64,10 @@ def write_po_csv(po_id, output_path) -> None:
                 writer.writerow(['', f'NOTE: {line["description"]}', '', '', '', '', ''])
                 continue
             product   = product_model.get_by_barcode(line['barcode'])
-            pack_qty  = int(product['pack_qty']) if product and product['pack_qty'] else 1
+            pack_qty  = line_pack_size(line['pack_qty'], product['pack_qty'] if product else 1)
             pack_unit = (product['pack_unit'] or 'EA') if product else 'EA'
             soh       = stock_model.get_by_barcode(line['barcode'])
-            on_hand   = int(soh['quantity']) if soh else 0
-            total_units = int(line['ordered_qty']) * pack_qty
+            on_hand   = as_qty(soh['quantity']) if soh else 0
+            total_units = as_qty(line['ordered_qty'] * pack_qty)
             writer.writerow([f'="{line["barcode"]}"', line['description'],
                              f'{pack_qty} x {pack_unit}', total_units, '', on_hand, ''])

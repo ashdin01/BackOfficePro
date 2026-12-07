@@ -225,7 +225,7 @@ def _gst_paid(conn, d_from, d_to) -> dict:
         if row['variable_weight']:
             line_total = float(row['received_weight'] or 0) * float(row['unit_cost'] or 0)
         else:
-            line_total = (int(row['received_units'] or 0)
+            line_total = (float(row['received_units'] or 0)
                           * float(row['unit_cost'] or 0))
         tax_rate = float(row['tax_rate'] or 0)
         if tax_rate > 0:

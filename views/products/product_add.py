@@ -1,7 +1,8 @@
+from views.widgets.qty_spin import QtySpinBox
 from PyQt6.QtWidgets import (
     QWidget, QFormLayout, QLineEdit, QComboBox,
     QPushButton, QHBoxLayout, QVBoxLayout, QMessageBox, QCheckBox,
-    QDoubleSpinBox, QLabel, QSpinBox
+    QDoubleSpinBox, QLabel
 )
 from PyQt6.QtCore import Qt
 from utils.keyboard_mixin import KeyboardMixin
@@ -49,8 +50,8 @@ class ProductAdd(KeyboardMixin, QWidget):
         self.supplier_sku = QLineEdit()
         self.supplier_sku.setPlaceholderText("Supplier's SKU (optional)")
 
-        self.pack_qty = QSpinBox()
-        self.pack_qty.setMinimum(1)
+        self.pack_qty = QtySpinBox()
+        self.pack_qty.setMinimum(0.001)
         self.pack_qty.setMaximum(9999)
         self.pack_qty.setValue(1)
         self.pack_qty.setToolTip("How many units arrive per carton/case")

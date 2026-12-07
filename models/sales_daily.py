@@ -297,7 +297,7 @@ def backfill_movements(plu, barcode: str):
         plu_str = str(plu).strip()
         with db_conn() as conn:
             orphaned = conn.execute("""
-                SELECT sd.sale_date, sd.plu, sd.plu_name, sd.quantity
+                SELECT sd.sale_date, sd.plu, sd.plu_name, sd.quantity, sd.weight_kg
                 FROM sales_daily sd
                 WHERE sd.plu = ?
                 AND NOT EXISTS (
@@ -312,10 +312,13 @@ def backfill_movements(plu, barcode: str):
             if not orphaned:
                 return
 
+            import models.stock_on_hand as stock_on_hand
+            by_kg = stock_on_hand.sold_by_kg(conn, barcode)
             backfilled = 0
             for row in orphaned:
                 reference = f"SALE-{row['sale_date']}-PLU{row['plu']}"
-                quantity  = float(row['quantity'])
+                weighed   = by_kg and bool(row['weight_kg'])
+                quantity  = float(row['weight_kg'] if weighed else row['quantity'])
                 plu_name  = row['plu_name'] or ""
 
                 conn.execute("""
@@ -323,7 +326,7 @@ def backfill_movements(plu, barcode: str):
                         (barcode, movement_type, quantity, reference, notes, created_by)
                     VALUES (?, 'SALE', ?, ?, ?, 'PDF Import (backfill)')
                 """, (barcode, -quantity, reference,
-                      f"Backfill: {plu_name} ({quantity} units)"))
+                      f"Backfill: {plu_name} ({quantity} {'kg' if weighed else 'units'})"))
 
                 conn.execute("""
                     INSERT INTO stock_on_hand (barcode, quantity)
@@ -335,7 +338,6 @@ def backfill_movements(plu, barcode: str):
 
                 backfilled += 1
 
-            import models.stock_on_hand as stock_on_hand
             stock_on_hand.clamp_negative_soh(
                 conn, barcode, reference=f"PLU{plu_str} backfill",
                 created_by='PDF Import (backfill)')

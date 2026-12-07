@@ -1,3 +1,4 @@
+from utils.quantity import as_qty
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QFormLayout,
     QPushButton, QLabel, QLineEdit, QDoubleSpinBox, QMessageBox,
@@ -180,7 +181,7 @@ class AddLineDialog(QDialog):
                 f"= {qty} individual unit(s)  (pack size: {self._pack_qty} {self._pack_unit})"
             )
         else:
-            total_units = qty * self._pack_qty
+            total_units = as_qty(qty * self._pack_qty)
             self.unit_preview.setText(
                 f"= {total_units} units  ({qty} × {self._pack_qty} {self._pack_unit})"
             )

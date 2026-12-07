@@ -3,6 +3,7 @@ from PyQt6.QtWidgets import (
     QTableWidgetItem, QHeaderView, QPushButton, QMessageBox, QFrame,
     QFileDialog,
 )
+from utils.quantity import as_qty
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QShortcut, QKeySequence
 import csv, os
@@ -500,7 +501,7 @@ class POHistory(QWidget):
 
         summary_lines = []
         for line in lines:
-            units = int(line['received_units'] or 0)
+            units = as_qty(line['received_units'])
             if units > 0:
                 summary_lines.append(f"  • {line['description']}: -{units} units")
 

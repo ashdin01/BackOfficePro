@@ -21,7 +21,8 @@ def create(code, name, contact_name='', phone='', account_number='',
         order_minimum=0, email_orders='', email_admin='', email_accounts='', email_rep='',
         online_order=0, online_order_note='', order_days='',
         order_first_monday=0, order_fortnightly_start='', delivery_days='',
-        bank_account_name='', bank_bsb='', bank_account_number=''):
+        bank_account_name='', bank_bsb='', bank_account_number='',
+        trades_at_market=0):
     with db_conn() as conn:
         conn.execute("""
             INSERT INTO suppliers (
@@ -30,15 +31,15 @@ def create(code, name, contact_name='', phone='', account_number='',
                 email_orders, email_admin, email_accounts, email_rep,
                 online_order, online_order_note, order_days,
                 order_first_monday, order_fortnightly_start, delivery_days,
-                bank_account_name, bank_bsb, bank_account_number
+                bank_account_name, bank_bsb, bank_account_number, trades_at_market
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (code.upper(), name, contact_name, phone, account_number,
               payment_terms, address, notes, abn, rep_name, rep_phone, order_minimum,
               email_orders, email_admin, email_accounts, email_rep,
               online_order, online_order_note, order_days,
               order_first_monday, order_fortnightly_start, delivery_days,
-              bank_account_name, bank_bsb, bank_account_number))
+              bank_account_name, bank_bsb, bank_account_number, trades_at_market))
         conn.commit()
 
 
@@ -47,7 +48,8 @@ def update(supplier_id, code, name, contact_name, phone, account_number,
            order_minimum=0, email_orders='', email_admin='', email_accounts='', email_rep='',
            online_order=0, online_order_note='', order_days='',
            order_first_monday=0, order_fortnightly_start='', delivery_days='',
-           bank_account_name='', bank_bsb='', bank_account_number=''):
+           bank_account_name='', bank_bsb='', bank_account_number='',
+           trades_at_market=None):
     from models.audit_log import record_changes
     from database.audit_context import get_user
     with db_conn() as conn:
@@ -69,6 +71,10 @@ def update(supplier_id, code, name, contact_name, phone, account_number,
               order_first_monday, order_fortnightly_start, delivery_days,
               bank_account_name, bank_bsb, bank_account_number,
               supplier_id))
+        # None leaves the tick as it is, for callers that don't edit it.
+        if trades_at_market is not None:
+            conn.execute("UPDATE suppliers SET trades_at_market=? WHERE id=?",
+                         (trades_at_market, supplier_id))
         new = dict(code=code.upper(), name=name, contact_name=contact_name, phone=phone,
                    account_number=account_number, payment_terms=payment_terms,
                    address=address, notes=notes, active=active, abn=abn,
@@ -80,6 +86,8 @@ def update(supplier_id, code, name, contact_name, phone, account_number,
                    order_fortnightly_start=order_fortnightly_start,
                    delivery_days=delivery_days, bank_account_name=bank_account_name,
                    bank_bsb=bank_bsb, bank_account_number=bank_account_number)
+        if trades_at_market is not None:
+            new['trades_at_market'] = trades_at_market
         record_changes(conn, 'supplier', name,
                        dict(old) if old else {}, new, get_user())
         conn.commit()

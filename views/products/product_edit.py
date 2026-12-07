@@ -1,3 +1,4 @@
+from utils.quantity import pack_size
 from PyQt6.QtWidgets import (
     QWidget, QFrame,
     QPushButton, QHBoxLayout, QVBoxLayout, QMessageBox,
@@ -77,7 +78,7 @@ class ProductEdit(KeyboardMixin, QWidget):
         self._brand         = p['brand'] or ''
         self._plu           = p['plu'] or '' if 'plu' in p.keys() else ''
         self._supplier_sku  = p['supplier_sku'] or ''
-        self._pack_qty      = int(p['pack_qty']) if 'pack_qty' in p.keys() and p['pack_qty'] else 1
+        self._pack_qty      = pack_size(p['pack_qty'] if 'pack_qty' in p.keys() else 1)
         self._pack_unit     = p['pack_unit'] if 'pack_unit' in p.keys() and p['pack_unit'] else 'ea'
         self._group_id      = p['group_id'] if 'group_id' in p.keys() else None
         self._dept_id       = p['department_id']

@@ -2,11 +2,13 @@
 Credit/Return order close screen.
 Confirms quantities being returned, adjusts SOH down, sets status CLOSED.
 """
+from views.widgets.qty_spin import QtySpinBox
+from utils.quantity import as_qty, pack_size
 import math
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
     QTableWidget, QTableWidgetItem, QHeaderView, QMessageBox,
-    QSpinBox, QFrame
+    QFrame
 )
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QKeySequence, QShortcut
@@ -133,8 +135,8 @@ class CreditClose(BaseView):
 
         for line in lines:
             ordered_qty   = int(line['ordered_qty'] or 0)
-            pack_qty      = int(line['pack_qty'] or 1)
-            ordered_units = ordered_qty if unit_mode else ordered_qty * pack_qty
+            pack_qty      = pack_size(line['pack_qty'])
+            ordered_units = as_qty(ordered_qty if unit_mode else ordered_qty * pack_qty)
             unit_cost     = float(line['unit_cost'] or 0)
 
             r = self.table.rowCount()
@@ -147,7 +149,7 @@ class CreditClose(BaseView):
             pack_str = f"{pack_qty}×EA" if pack_qty > 1 else "EA"
             self.table.setItem(r, 1, QTableWidgetItem(pack_str))
 
-            qty_spin = QSpinBox()
+            qty_spin = QtySpinBox()
             qty_spin.setMinimum(-ordered_units)
             qty_spin.setMaximum(0)
             qty_spin.setValue(-ordered_units)

@@ -6,6 +6,7 @@ quantities, line totals, and GST are calculated for any PO type.
 POHistory._load_lines, ._export_csv, and ._export_pdf all call this once
 and iterate the result; none of them duplicate the calculation logic.
 """
+from utils.quantity import as_qty, pack_size
 import dataclasses
 import controllers.purchase_order_controller as po_ctrl
 import controllers.product_controller as product_ctrl
@@ -78,15 +79,15 @@ def compute_po_history_data(po_id: int, po=None) -> POHistoryData:
         if line['is_note']:
             continue
         product   = product_ctrl.get_product_by_barcode(line['barcode'])
-        pack_qty  = int(line['pack_qty']) if line['pack_qty'] else 1
+        pack_qty  = pack_size(line['pack_qty'])
         pack_unit = (product['pack_unit'] or 'EA') if product else 'EA'
         tax_rate  = float(product['tax_rate']) if product and product['tax_rate'] else 0.0
         pack_str  = f"{pack_qty} × {pack_unit}" if pack_qty > 1 else pack_unit
 
         cost         = float(line['actual_cost'] or line['unit_cost'] or 0)
         recv_raw     = int(line['received_qty'] or 0)
-        recv_units   = -int(line['received_units'] or 0) if is_return \
-                       else int(line['received_units'] or 0)
+        recv_units   = -as_qty(line['received_units']) if is_return \
+                       else as_qty(line['received_units'])
         ordered_disp = po_display_qty(_po_type, int(line['ordered_qty']), 1)
         is_vw        = bool(product['variable_weight']) if product else False
         recv_weight  = float(line['received_weight'] or 0) if is_vw else 0.0

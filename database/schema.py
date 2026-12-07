@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS suppliers (
     delivery_days           TEXT    DEFAULT '',
     bank_account_name       TEXT    DEFAULT '',
     bank_bsb                TEXT    DEFAULT '',
-    bank_account_number     TEXT    DEFAULT ''
+    bank_account_number     TEXT    DEFAULT '',
+    trades_at_market        INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS product_suppliers (
@@ -187,6 +188,7 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
     created_by      TEXT,
     updated_at      DATETIME,
     supplier_invoice_number TEXT DEFAULT '',
+    vendor_name     TEXT    NOT NULL DEFAULT '',
     FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE RESTRICT
 );
 

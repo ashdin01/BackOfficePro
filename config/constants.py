@@ -111,3 +111,7 @@ BATCH_OUTCOMES = [
     ("OTHER",        "Other"),
 ]
 BATCH_OUTCOME_REVERSED = "REVERSED"
+
+# The single supplier used for one-off cash sellers; the seller's name is typed
+# per order into purchase_orders.vendor_name.
+CASH_SUPPLIER_CODE = 'CASH'

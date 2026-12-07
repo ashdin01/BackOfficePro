@@ -1,6 +1,7 @@
+from views.widgets.qty_spin import QtySpinBox
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QLabel, QPushButton,
-    QTableWidget, QTableWidgetItem, QHeaderView, QLineEdit, QSpinBox,
+    QTableWidget, QTableWidgetItem, QHeaderView, QLineEdit,
     QComboBox, QMessageBox,
 )
 from PyQt6.QtCore import Qt
@@ -119,8 +120,8 @@ class SupplierLinksDialog(QDialog):
                 self.table.setCellWidget(r, 1, sku_edit)
 
                 # Col 2 — Pack Qty (inline QSpinBox)
-                qty_spin = QSpinBox()
-                qty_spin.setMinimum(1)
+                qty_spin = QtySpinBox()
+                qty_spin.setMinimum(0.001)
                 qty_spin.setMaximum(9999)
                 qty_spin.setValue(entry.get('pack_qty') or 1)
                 qty_spin.valueChanged.connect(
@@ -204,8 +205,8 @@ class SupplierLinksDialog(QDialog):
         form.addRow("Supplier SKU", sku_input)
 
         pack_layout = QHBoxLayout()
-        qty_spin = QSpinBox()
-        qty_spin.setMinimum(1)
+        qty_spin = QtySpinBox()
+        qty_spin.setMinimum(0.001)
         qty_spin.setMaximum(9999)
         qty_spin.setValue(1)
         qty_spin.setFixedWidth(80)

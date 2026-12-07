@@ -30,6 +30,7 @@ import controllers.sales_report_controller as sales_ctrl
 import controllers.purchase_order_controller as po_ctrl
 import controllers.held_sale_controller as held_sale_ctrl
 import controllers.warehouse_order_controller as warehouse_order_ctrl
+from utils.quantity import as_qty, pack_size
 
 _label_print_lock = threading.Lock()
 app = Flask(__name__)
@@ -159,6 +160,12 @@ def _log_response(response):
     else:
         logging.debug(msg, *args)
     return response
+
+
+def _whole(value) -> int:
+    """Round a quantity for fields that released phone apps parse as integers.
+    Display only: stock and money are always worked out from the exact values."""
+    return int(round(float(value or 0)))
 
 
 def _err(code: str, message: str, status: int):
@@ -691,7 +698,7 @@ def get_purchase_order(po_number):
     raw_lines = [l for l in po_ctrl.get_po_lines(po['id']) if not l['is_note']]
     lines = []
     for l in raw_lines:
-        pack_qty = max(1, int(l['pack_qty'] or 1))
+        pack_qty = pack_size(l['pack_qty'])
         product = product_ctrl.get_product_by_barcode(l['barcode'])
         lines.append({
             'id':            l['id'],
@@ -702,10 +709,10 @@ def get_purchase_order(po_number):
             'track_use_by':  bool(product and department_ctrl.group_tracks_use_by(product['group_id'])),
             'description':   l['description'],
             'ordered_qty':   l['ordered_qty'],
-            'pack_qty':      pack_qty,
-            'ordered_units': int((l['ordered_qty'] or 0) * pack_qty),
+            'pack_qty':      _whole(pack_qty),
+            'ordered_units': _whole((l['ordered_qty'] or 0) * pack_qty),
             'received_qty':  l['received_qty'] or 0,
-            'received_units': int(l['received_units'] or 0),
+            'received_units': _whole(l['received_units']),
             'unit_cost':     l['unit_cost'] or 0,
         })
 
@@ -782,7 +789,7 @@ def receive_purchase_order(po_id):
             continue  # nothing received for this line in this call
 
         line = all_lines[line_id]
-        pack_qty = max(1, int(line['pack_qty'] or 1))
+        pack_qty = pack_size(line['pack_qty'])
         line_receipts.append({
             'line_id':          line_id,
             'barcode':          line['barcode'],
@@ -790,7 +797,7 @@ def receive_purchase_order(po_id):
             'actual_cost':      None,   # preserve existing cost; adjust on desktop if needed
             'unit_cost':        None,
             'is_promo':         False,
-            'qty_units':        int(round(received_qty * pack_qty)),
+            'qty_units':        as_qty(received_qty * pack_qty),
         })
 
     if not line_receipts:
@@ -991,7 +998,7 @@ def get_order_prep_items(supplier_id):
         'barcode':           i['barcode'],
         'description':       i['description'],
         'unit':              i['unit'],
-        'pack_qty':          int(i['pack_qty']),
+        'pack_qty':          _whole(i['pack_qty']),
         'pack_unit':         i['pack_unit'],
         'reorder_point':     i['reorder_point'],
         'reorder_max':       i['reorder_max'],

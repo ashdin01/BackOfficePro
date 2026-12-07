@@ -6,6 +6,7 @@ Contains:
   - _AddProductDialog (add a new product from a sales row)
   - _MatchItemDialog (right-click → Match Item)
 """
+from views.widgets.qty_spin import QtySpinBox
 import re as _re
 
 from PyQt6.QtWidgets import (
@@ -122,7 +123,7 @@ class _AddProductDialog(QDialog):
 
         upc_w = QWidget(); upc_lay = QHBoxLayout(upc_w)
         upc_lay.setContentsMargins(0,0,0,0); upc_lay.setSpacing(6)
-        self.f_upc = QSpinBox(); self.f_upc.setRange(0,9999); self.f_upc.setValue(1)
+        self.f_upc = QtySpinBox(); self.f_upc.setRange(0,9999); self.f_upc.setValue(1)
         self.f_unit_type = QComboBox()
         for u in ["EA","KG","G","L","ML","PK","CTN","DOZ"]:
             self.f_unit_type.addItem(u)

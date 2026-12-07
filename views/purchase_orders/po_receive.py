@@ -1,3 +1,5 @@
+from views.widgets.qty_spin import QtySpinBox
+from utils.quantity import as_qty, pack_size
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
     QTableWidget, QTableWidgetItem, QHeaderView, QMessageBox,
@@ -548,16 +550,16 @@ class POReceive(BaseView):
         self.table.insertRow(r)
 
         product      = product_ctrl.get_product_by_barcode(line['barcode'])
-        pack_qty     = int(line['pack_qty']) if line['pack_qty'] else 1
+        pack_qty     = pack_size(line['pack_qty'])
         pack_unit    = (product['pack_unit'] or 'EA') if product else 'EA'
         current_cost = float(product['cost_price']) if product else 0.0
         is_vw        = bool(product['variable_weight']) if product else False
         tax_rate     = float(product['tax_rate']) if product and product['tax_rate'] else 0.0
 
         ordered_cartons  = int(line['ordered_qty'])
-        ordered_units    = ordered_cartons * pack_qty
-        received_units   = int(line['received_units'] or 0)
-        remaining_units  = ordered_units - received_units
+        ordered_units    = as_qty(ordered_cartons * pack_qty)
+        received_units   = as_qty(line['received_units'])
+        remaining_units  = as_qty(ordered_units - received_units)
 
         # ── Static cells ─────────────────────────────────────────
         self.table.setItem(r, 0, self._cell(line['barcode'], Qt.AlignmentFlag.AlignCenter))
@@ -576,12 +578,12 @@ class POReceive(BaseView):
         # be able to record what actually turned up. Over-receiving is
         # flagged with a highlighted border and confirmed at Confirm
         # Receipt time instead of being blocked here.
-        qty_input = QSpinBox()
+        qty_input = QtySpinBox()
         qty_input.setMinimum(0)
         qty_input.setMaximum(999999)
         qty_input.setSingleStep(pack_qty)
         counted = line['counted_units']
-        qty_input.setValue(int(counted) if counted else 0)
+        qty_input.setValue(as_qty(counted))
         qty_input.setToolTip("Units received now"
                              + (" (prefilled from mobile count)" if counted else ""))
         self.table.setCellWidget(r, 5, qty_input)
@@ -773,9 +775,9 @@ class POReceive(BaseView):
             use_by_cb, use_by_date_edit = self._inputs[row]
 
         if qty_input.value() > remaining_units:
-            over = qty_input.value() - remaining_units
+            over = as_qty(qty_input.value() - remaining_units)
             qty_input.setStyleSheet(
-                f"QSpinBox {{ background: {self.BG_ALT}; color: {self.FG};"
+                f"QDoubleSpinBox {{ background: {self.BG_ALT}; color: {self.FG};"
                 f" border: 2px solid {styles.CLR_WARNING}; border-radius: 3px; padding: 2px 4px; }}"
             )
             qty_input.setToolTip(
@@ -896,7 +898,8 @@ class POReceive(BaseView):
                 use_by_cb, use_by_date_edit = entry
             qty = qty_input.value()
             if qty > remaining_units:
-                over_received_lines.append((line['description'], qty, remaining_units, qty - remaining_units))
+                over_received_lines.append((line['description'], qty, remaining_units,
+                                            as_qty(qty - remaining_units)))
 
         if not over_received_lines:
             return True
@@ -956,8 +959,8 @@ class POReceive(BaseView):
             weight   = weight_input.value() if is_vw else 0.0
             is_promo = promo_cb.isChecked()
 
-            total_received_units = (line['received_units'] or 0) + qty
-            if total_received_units < line['ordered_qty'] * pack_qty:
+            total_received_units = as_qty((line['received_units'] or 0) + qty)
+            if total_received_units < as_qty(line['ordered_qty'] * pack_qty):
                 all_received = False
 
             if qty > 0:
@@ -966,7 +969,7 @@ class POReceive(BaseView):
                 line_receipts.append({
                     'line_id':             line['id'],
                     'barcode':             line['barcode'],
-                    'new_received_qty':    math.ceil(total_received_units / pack_qty),
+                    'new_received_qty':    math.ceil(total_received_units / pack_qty - 1e-9),
                     'new_received_weight': (line['received_weight'] or 0) + weight,
                     'actual_cost':         cost if cost > 0 else None,
                     'unit_cost':           cost if cost > 0 else None,

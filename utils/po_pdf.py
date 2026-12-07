@@ -2,6 +2,7 @@
 Purchase Order PDF generator for BackOfficePro.
 Black-and-white, print-safe layout. No coloured backgrounds or text.
 """
+from utils.quantity import as_qty, line_pack_size, pack_size
 import os
 from datetime import datetime
 from reportlab.lib.pagesizes import A4, landscape
@@ -119,7 +120,9 @@ def generate_po_pdf(po_id: int, output_path: str) -> str:
 
     conn = get_connection()
     po = conn.execute("""
-        SELECT po.*, s.name as supplier_name, s.email, s.phone,
+        SELECT po.*, CASE WHEN s.code = 'CASH' AND po.vendor_name <> ''
+                    THEN 'CASH – ' || po.vendor_name ELSE s.name END as supplier_name,
+               s.email, s.phone,
                s.contact_name, s.account_number, s.address,
                s.payment_terms, s.notes as supplier_notes, s.abn
         FROM purchase_orders po
@@ -258,19 +261,20 @@ def generate_po_pdf(po_id: int, output_path: str) -> str:
         product  = product_model.get_by_barcode(line["barcode"])
         override = supplier_overrides.get(line["barcode"])
         if override:
-            pack_qty  = int(override["pack_qty"]) or 1
+            pack_qty  = pack_size(override["pack_qty"])
             pack_unit = override["pack_unit"] or "EA"
             sup_sku   = override["supplier_sku"] or ""
         else:
-            pack_qty  = int(product["pack_qty"])        if product and product["pack_qty"]  else 1
+            pack_qty  = pack_size(product["pack_qty"] if product else 1)
             pack_unit = (product["pack_unit"] or "EA")  if product else "EA"
             sup_sku   = (product["supplier_sku"] or "") if product else ""
         tax_rate  = float(product["tax_rate"])      if product and product["tax_rate"]  else 0.0
         if tax_rate:
             line_rates.add(tax_rate)
 
-        total_units = po_display_qty(_po_type, int(line["ordered_qty"]), pack_qty)
-        cartons     = int(line["ordered_qty"])
+        pack_qty    = line_pack_size(line["pack_qty"], pack_qty)
+        total_units = as_qty(po_display_qty(_po_type, as_qty(line["ordered_qty"]), pack_qty))
+        cartons     = as_qty(line["ordered_qty"])
 
         raw_cost = line["unit_cost"]
         try:

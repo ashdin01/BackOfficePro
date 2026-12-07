@@ -1,3 +1,4 @@
+from utils.quantity import pack_size
 import logging
 import os
 import models.label_format as label_format_model
@@ -164,7 +165,7 @@ def get_product_suppliers(barcode, fallback_supplier_id=None,
              'supplier_name': r['supplier_name'],
              'is_default':    bool(r['is_default']),
              'supplier_sku':  r['supplier_sku'] or '',
-             'pack_qty':      int(r['pack_qty']) if r['pack_qty'] else 1,
+             'pack_qty':      pack_size(r['pack_qty']),
              'pack_unit':     r['pack_unit'] or 'EA',
              'last_cost':     last_cost.get(r['supplier_id'])}
             for r in rows

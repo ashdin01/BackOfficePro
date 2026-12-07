@@ -892,6 +892,19 @@ def migrate_v83(conn):
     conn.commit()
 
 
+def migrate_v84(conn):
+    """Wholesale market buying: suppliers.trades_at_market marks the independent
+    sellers at the market; purchase_orders.vendor_name holds the typed seller
+    name for a Cash Purchase order; seeds the single CASH supplier."""
+    _add_column(conn, "ALTER TABLE suppliers ADD COLUMN trades_at_market INTEGER NOT NULL DEFAULT 0")
+    _add_column(conn, "ALTER TABLE purchase_orders ADD COLUMN vendor_name TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        "INSERT OR IGNORE INTO suppliers (code, name, trades_at_market) "
+        "VALUES ('CASH', 'Cash Purchase', 1)"
+    )
+    conn.commit()
+
+
 _MIGRATIONS: dict[int, tuple] = {
     55: (migrate_v55, "no_negative_soh flag on departments (FRESH on); db_meta dedupe"),
     56: (migrate_v56, "online_available flag on products for shop.littleredapple.com.au"),
@@ -922,4 +935,5 @@ _MIGRATIONS: dict[int, tuple] = {
     81: (migrate_v81, "label_formats table + shelf_life_days/date_type/label_format_id/ingredients/allergens/country_of_origin on products"),
     82: (migrate_v82, "sales_hourly + atria_hourly_import_log for the ATRIA Customer Movement hourly import"),
     83: (migrate_v83, "sold_at + item_count on pos_sales for the RetailPOSPro hourly report"),
+    84: (migrate_v84, "trades_at_market on suppliers, vendor_name on purchase_orders, CASH supplier"),
 }

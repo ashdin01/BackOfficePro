@@ -2,6 +2,8 @@
 Daily PLU Sales Importer for BackOfficePro
 Imports CSV exports from the POS reporting system.
 After import, creates negative stock movements for all matched products.
+Products sold by the kilogram (unit 'kg') have the weight sold taken off stock;
+the report's quantity for those is only the number of weighings.
 
 Duplicate handling: keyed on (sale_date, plu). Re-importing the same file
 overwrites existing sales_daily rows rather than creating duplicates. Stock
@@ -23,7 +25,7 @@ if _BASE not in sys.path:
     sys.path.insert(0, _BASE)
 
 from database.connection import get_connection
-from models.stock_on_hand import clamp_negative_soh
+from models.stock_on_hand import clamp_negative_soh, sold_by_kg
 from datetime import datetime
 
 
@@ -164,7 +166,8 @@ def _resolve_barcode(conn, plu):
     return barcode, 1
 
 
-def _create_sale_movement(conn, barcode, delta_quantity, sale_date, plu, plu_name, source, new_total_quantity):
+def _create_sale_movement(conn, barcode, delta_quantity, sale_date, plu, plu_name, source, new_total_quantity,
+                          new_total_kg=None):
     """
     Applies a stock change for delta_quantity — the incremental amount sold
     since the last import of this (sale_date, plu), not the report's full
@@ -175,8 +178,15 @@ def _create_sale_movement(conn, barcode, delta_quantity, sale_date, plu, plu_nam
     stock up by just the difference instead of being skipped outright. A
     lower total (e.g. a voided sale) produces a negative delta_quantity,
     which correctly credits stock back.
+
+    new_total_kg is set for weighed lines: delta_quantity is then kilograms and
+    the running total shown is the day's weight.
     """
     reference = f"SALE-{sale_date}-PLU{plu}-Q{new_total_quantity:g}"
+    unit, total = "units", new_total_quantity
+    if new_total_kg is not None:
+        reference += f"-W{new_total_kg:g}"
+        unit, total = "kg", new_total_kg
     existing = conn.execute(
         "SELECT id FROM stock_movements WHERE barcode=? AND reference=?",
         (barcode, reference)
@@ -189,7 +199,7 @@ def _create_sale_movement(conn, barcode, delta_quantity, sale_date, plu, plu_nam
             (barcode, movement_type, quantity, reference, notes, created_by)
         VALUES (?, 'SALE', ?, ?, ?, ?)
     """, (barcode, -delta_quantity, reference,
-          f"Sale: {plu_name} ({delta_quantity:+g} units, running total {new_total_quantity:g})", source))
+          f"Sale: {plu_name} ({delta_quantity:+g} {unit}, running total {total:g})", source))
 
     conn.execute("""
         INSERT INTO stock_on_hand (barcode, quantity)
@@ -228,10 +238,11 @@ def _import_rows(rows, source):
 
         for r in rows:
             prev_row = conn.execute(
-                "SELECT quantity FROM sales_daily WHERE sale_date=? AND plu=?",
+                "SELECT quantity, weight_kg FROM sales_daily WHERE sale_date=? AND plu=?",
                 (r['sale_date'], r['plu'])
             ).fetchone()
             prev_quantity = prev_row['quantity'] if prev_row else 0.0
+            prev_kg = (prev_row['weight_kg'] or 0.0) if prev_row else 0.0
 
             conn.execute("""
                 INSERT INTO sales_daily
@@ -255,16 +266,23 @@ def _import_rows(rows, source):
             upserted += 1
 
             delta_quantity = r['quantity'] - prev_quantity
-            if delta_quantity:
-                barcode, unit_qty = _resolve_barcode(conn, r['plu'])
-                if barcode:
-                    stock_delta = delta_quantity * unit_qty
-                    if _create_sale_movement(conn, barcode, stock_delta,
-                                             r['sale_date'], r['plu'],
-                                             r['plu_name'], source, r['quantity']):
-                        movements_created += 1
-                else:
+            delta_kg = round(r['weight_kg'] - prev_kg, 3)
+            if not delta_quantity and not delta_kg:
+                continue
+            barcode, unit_qty = _resolve_barcode(conn, r['plu'])
+            if not barcode:
+                if delta_quantity:
                     unmatched += 1
+                continue
+            # A kg product's weighed sales come off stock as kilograms. A line
+            # with no weight (e.g. a pre-pack sold each) still goes by count.
+            weighed = bool(r['weight_kg'] or prev_kg) and sold_by_kg(conn, barcode)
+            stock_delta = delta_kg if weighed else delta_quantity * unit_qty
+            if stock_delta and _create_sale_movement(
+                    conn, barcode, stock_delta, r['sale_date'], r['plu'],
+                    r['plu_name'], source, r['quantity'],
+                    new_total_kg=r['weight_kg'] if weighed else None):
+                movements_created += 1
 
         conn.commit()
     finally:

@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import (
     QFileDialog, QAbstractItemView, QDialogButtonBox, QDateEdit, QFrame,
     QProgressDialog,
 )
+from utils.quantity import as_qty, line_pack_size, pack_size
 from PyQt6.QtCore import Qt, QTimer, QUrl, QDate
 from views.purchase_orders.po_email_worker import _PoEmailWorker
 from PyQt6.QtGui import QDesktopServices
@@ -505,12 +506,13 @@ class PODetail(BaseView):
         product  = product_map.get(line['barcode'])
         override = supplier_overrides.get(line['barcode'])
         if override:
-            pack_qty  = int(override['pack_qty']) or 1
+            pack_qty  = pack_size(override['pack_qty'])
             pack_unit = override['pack_unit'] or 'EA'
         else:
-            pack_qty  = int(product['pack_qty']) if product and product['pack_qty'] else 1
+            pack_qty  = pack_size(product['pack_qty'] if product else 1)
             pack_unit = (product['pack_unit'] or 'EA') if product else 'EA'
         tax_rate  = float(product['tax_rate']) if product and product['tax_rate'] else 0.0
+        pack_qty = line_pack_size(line['pack_qty'], pack_qty)
         self._line_pack_info.append((pack_qty, pack_unit))
         self._line_tax_rates.append(tax_rate)
 
@@ -554,7 +556,7 @@ class PODetail(BaseView):
             qty_item.setToolTip(f"{total_units} unit(s)")
         else:
             cartons     = int(line['ordered_qty'])
-            total_units = cartons * pack_qty
+            total_units = as_qty(cartons * pack_qty)
             qty_item = QTableWidgetItem(str(total_units))
             qty_item.setToolTip(f"{cartons} carton(s) × {pack_qty} {pack_unit} = {total_units} units total")
         qty_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -715,9 +717,9 @@ class PODetail(BaseView):
                         self.table.blockSignals(False)
                     item.setToolTip(f"{display_units} unit(s)")
                 else:
-                    total_units = max(1, int(float(item.text())))
-                    cartons = max(1, math.ceil(total_units / pack_qty))
-                    snapped_units = cartons * pack_qty
+                    total_units = max(0.001, float(item.text()))
+                    cartons = max(1, math.ceil(total_units / pack_qty - 1e-9))
+                    snapped_units = as_qty(cartons * pack_qty)
                     self.table.blockSignals(True)
                     item.setText(str(snapped_units))
                     self.table.blockSignals(False)
@@ -732,7 +734,7 @@ class PODetail(BaseView):
 
             elif col == 7:
                 cost = max(0.0, float(item.text().replace("$", "").strip()))
-                display_qty = int(float(self.table.item(row, 6).text()))
+                display_qty = as_qty(self.table.item(row, 6).text())
                 if self._unit_mode:
                     stored_qty = abs(display_qty) if self._is_return else display_qty
                     po_controller.update_po_line(
@@ -742,7 +744,7 @@ class PODetail(BaseView):
                         notes=''
                     )
                 else:
-                    cartons = max(1, math.ceil(display_qty / pack_qty))
+                    cartons = max(1, math.ceil(display_qty / pack_qty - 1e-9))
                     po_controller.update_po_line(
                         line_id,
                         ordered_qty=cartons,
@@ -751,7 +753,7 @@ class PODetail(BaseView):
                     )
 
             try:
-                total_units_now = int(float(self.table.item(row, 6).text()))
+                total_units_now = float(self.table.item(row, 6).text())
                 cost_now = float(self.table.item(row, 7).text().replace("$", "").strip())
                 line_total = total_units_now * cost_now
                 lt_item = self.table.item(row, 8)
