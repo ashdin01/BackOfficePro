@@ -30,6 +30,7 @@ import controllers.sales_report_controller as sales_ctrl
 import controllers.purchase_order_controller as po_ctrl
 import controllers.held_sale_controller as held_sale_ctrl
 import controllers.warehouse_order_controller as warehouse_order_ctrl
+import controllers.market_controller as market_ctrl
 from utils.quantity import as_qty, pack_size
 
 _label_print_lock = threading.Lock()
@@ -1089,6 +1090,56 @@ def submit_warehouse_order():
         "csv": os.path.basename(files["csv"]),
         "pdf": os.path.basename(files["pdf"]),
     }), 201
+
+
+# ── Market invoices (entered on the phone at the wholesale market) ────────────
+
+@app.route("/api/v1/market/data", methods=["GET"])
+def get_market_data():
+    """Sellers and products, cached on the phone for use without signal."""
+    return jsonify(market_ctrl.get_reference_data())
+
+
+@app.route("/api/v1/market/invoices", methods=["POST"])
+def post_market_invoice():
+    """
+    Book one invoice: stock in, cost and sell prices updated. Safe to resend:
+    the same client_ref is only booked once.
+
+    Body: client_ref, supplier_id, vendor_name (cash only), invoice_number,
+          invoice_total, mismatch_reason,
+          lines   [{barcode|null, description, basis, cartons, carton_size,
+                    carton_price, new_sell|null}],
+          charges [{description, amount, tax_rate, charge_type}]
+    """
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return _err("BAD_REQUEST", "JSON body required", 400)
+    try:
+        result = market_ctrl.record_invoice(data)
+    except market_ctrl.DuplicateInvoice as e:
+        return _err("DUPLICATE_INVOICE", str(e), 409)
+    except (ValueError, TypeError, AttributeError) as e:
+        return _err("BAD_REQUEST", str(e), 400)
+    except Exception:
+        logging.exception("Market invoice failed")
+        return _err("SAVE_FAILED", "Could not save the invoice", 500)
+    return jsonify(result), 200 if result['already_recorded'] else 201
+
+
+@app.route("/api/v1/market/price-changes", methods=["POST"])
+def post_market_price_changes():
+    """Write the PDF of changed sell prices for {client_refs: [...]} to the PC."""
+    data = request.get_json(silent=True) or {}
+    try:
+        result = market_ctrl.write_price_change_pdf(data.get("client_refs"))
+    except ValueError as e:
+        return _err("BAD_REQUEST", str(e), 400)
+    except Exception:
+        logging.exception("Price change PDF failed")
+        return _err("WRITE_FAILED", "Could not write the PDF on the PC", 500)
+    return jsonify({"count": result["count"],
+                    "pdf": os.path.basename(result["pdf"]) if result["pdf"] else None})
 
 
 if __name__ == "__main__":

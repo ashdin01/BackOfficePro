@@ -16,8 +16,7 @@ from models import audit_log
 # Tables whose `barcode` column is simply re-pointed.
 _REPOINT = (
     "stock_movements", "po_lines", "product_batches", "ar_invoice_lines",
-    "pos_refund_lines", "held_sale_lines", "plu_barcode_map",
-)
+    "pos_refund_lines", "held_sale_lines", "plu_barcode_map", "market_invoice_lines")
 # Handled with custom logic below.
 _CUSTOM = (
     "products", "stock_on_hand", "barcode_aliases", "product_suppliers",

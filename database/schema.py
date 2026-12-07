@@ -548,6 +548,34 @@ CREATE TABLE IF NOT EXISTS po_charges (
 );
 CREATE INDEX IF NOT EXISTS idx_po_charges_po ON po_charges(po_id);
 
+CREATE TABLE IF NOT EXISTS market_invoices (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_ref      TEXT    NOT NULL UNIQUE,   -- made on the phone; stops a resend booking twice
+    po_id           INTEGER NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
+    supplier_id     INTEGER NOT NULL,
+    vendor_name     TEXT    NOT NULL DEFAULT '',
+    invoice_number  TEXT    NOT NULL DEFAULT '',
+    invoice_total   REAL    NOT NULL,
+    entered_total   REAL    NOT NULL,
+    mismatch_reason TEXT    NOT NULL DEFAULT '',
+    created_at      DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS market_invoice_lines (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    invoice_id   INTEGER NOT NULL REFERENCES market_invoices(id) ON DELETE CASCADE,
+    barcode      TEXT,                      -- NULL: not yet a product
+    description  TEXT    NOT NULL,
+    cartons      REAL    NOT NULL,
+    carton_size  REAL    NOT NULL,
+    basis        TEXT    NOT NULL CHECK (basis IN ('kg','ea')),
+    carton_price REAL    NOT NULL,
+    unit_cost    REAL    NOT NULL,
+    old_cost     REAL,
+    old_sell     REAL,
+    new_sell     REAL                       -- NULL: sell price left alone
+);
+
 CREATE TABLE IF NOT EXISTS pos_sales (
     reference       TEXT    PRIMARY KEY,
     sale_date       TEXT    NOT NULL,

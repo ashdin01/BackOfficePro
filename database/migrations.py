@@ -905,6 +905,38 @@ def migrate_v84(conn):
     conn.commit()
 
 
+def migrate_v85(conn):
+    """market_invoices / market_invoice_lines: invoices entered on the phone at
+    the wholesale market, with the price changes made on each line."""
+    conn.execute("""CREATE TABLE IF NOT EXISTS market_invoices (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_ref      TEXT    NOT NULL UNIQUE,   -- made on the phone; stops a resend booking twice
+    po_id           INTEGER NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
+    supplier_id     INTEGER NOT NULL,
+    vendor_name     TEXT    NOT NULL DEFAULT '',
+    invoice_number  TEXT    NOT NULL DEFAULT '',
+    invoice_total   REAL    NOT NULL,
+    entered_total   REAL    NOT NULL,
+    mismatch_reason TEXT    NOT NULL DEFAULT '',
+    created_at      DATETIME DEFAULT CURRENT_TIMESTAMP
+)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS market_invoice_lines (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    invoice_id   INTEGER NOT NULL REFERENCES market_invoices(id) ON DELETE CASCADE,
+    barcode      TEXT,                      -- NULL: not yet a product
+    description  TEXT    NOT NULL,
+    cartons      REAL    NOT NULL,
+    carton_size  REAL    NOT NULL,
+    basis        TEXT    NOT NULL CHECK (basis IN ('kg','ea')),
+    carton_price REAL    NOT NULL,
+    unit_cost    REAL    NOT NULL,
+    old_cost     REAL,
+    old_sell     REAL,
+    new_sell     REAL                       -- NULL: sell price left alone
+)""")
+    conn.commit()
+
+
 _MIGRATIONS: dict[int, tuple] = {
     55: (migrate_v55, "no_negative_soh flag on departments (FRESH on); db_meta dedupe"),
     56: (migrate_v56, "online_available flag on products for shop.littleredapple.com.au"),
@@ -936,4 +968,5 @@ _MIGRATIONS: dict[int, tuple] = {
     82: (migrate_v82, "sales_hourly + atria_hourly_import_log for the ATRIA Customer Movement hourly import"),
     83: (migrate_v83, "sold_at + item_count on pos_sales for the RetailPOSPro hourly report"),
     84: (migrate_v84, "trades_at_market on suppliers, vendor_name on purchase_orders, CASH supplier"),
+    85: (migrate_v85, "market_invoices and market_invoice_lines for phone invoice entry"),
 }

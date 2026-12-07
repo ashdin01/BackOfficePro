@@ -336,6 +336,82 @@ def close_credit_atomic(po_id, po_number, line_receipts):
         conn.commit()
 
 
+def _receive_lines(conn, po_number, line_receipts, who, src):
+    """Book received lines into stock and cost prices on the caller's open
+    transaction. Does not touch the order header and does not commit."""
+    from config.constants import MOVE_RECEIPT, MOVE_REVALUE
+    for r in line_receipts:
+        fields = ["received_qty=?", "received_weight=?"]
+        params = [r['new_received_qty'], r.get('new_received_weight', 0)]
+        fields.append("received_units=ROUND(received_units+?, 3)")
+        params.append(as_qty(r['qty_units']))
+        if r['actual_cost'] is not None:
+            fields.append("actual_cost=?")
+            params.append(r['actual_cost'])
+        if r['unit_cost'] is not None:
+            fields.append("unit_cost=?")
+            params.append(r['unit_cost'])
+        fields.append("is_promo=?")
+        params.append(1 if r['is_promo'] else 0)
+        params.append(r['line_id'])
+        conn.execute(
+            f"UPDATE po_lines SET {', '.join(fields)} WHERE id=?", params
+        )
+
+        # Snapshot cost and pre-receipt on-hand qty before either changes,
+        # so a REVALUE row can price the stock already on the shelf at the
+        # old cost — not the units this receipt is bringing in.
+        old_cost_row = conn.execute(
+            "SELECT cost_price FROM products WHERE barcode=?", (r['barcode'],)
+        ).fetchone()
+        old_cost = old_cost_row['cost_price'] if old_cost_row else None
+        pre_soh_row = conn.execute(
+            "SELECT quantity FROM stock_on_hand WHERE barcode=?", (r['barcode'],)
+        ).fetchone()
+        pre_qty = pre_soh_row['quantity'] if pre_soh_row else 0.0
+
+        conn.execute("""
+            INSERT INTO stock_on_hand (barcode, quantity)
+            VALUES (?, ?)
+            ON CONFLICT(barcode) DO UPDATE SET
+                quantity = quantity + excluded.quantity,
+                last_updated = CURRENT_TIMESTAMP
+        """, (r['barcode'], r['qty_units']))
+        conn.execute("""
+            INSERT INTO stock_movements
+                (barcode, movement_type, quantity, reference, notes, created_by, source)
+            VALUES (?, ?, ?, ?, '', ?, ?)
+        """, (r['barcode'], MOVE_RECEIPT, r['qty_units'], po_number, who, src))
+
+        if r.get('use_by_date'):
+            conn.execute("""
+                INSERT INTO product_batches
+                    (barcode, po_line_id, received_date, use_by_date, qty_received)
+                VALUES (?, ?, date('now'), ?, ?)
+            """, (r['barcode'], r['line_id'], r['use_by_date'], r['qty_units']))
+
+        if r['unit_cost'] and r['unit_cost'] > 0 and not r['is_promo']:
+            if old_cost is not None and float(old_cost) != float(r['unit_cost']):
+                value_delta = (float(r['unit_cost']) - float(old_cost)) * float(pre_qty)
+                note = (
+                    f"Cost changed ${old_cost:.2f} → ${r['unit_cost']:.2f}"
+                    f"  |  {pre_qty:.0f} units on hand revalued"
+                    f"  |  value {'+' if value_delta >= 0 else ''}{value_delta:.2f}"
+                )
+                conn.execute("""
+                    INSERT INTO stock_movements
+                        (barcode, movement_type, quantity, reference, notes,
+                         created_by, source, old_cost, new_cost, value_delta)
+                    VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?)
+                """, (r['barcode'], MOVE_REVALUE, po_number, note, who, src,
+                      old_cost, r['unit_cost'], value_delta))
+            conn.execute(
+                "UPDATE products SET cost_price=?, updated_at=CURRENT_TIMESTAMP"
+                " WHERE barcode=?",
+                (r['unit_cost'], r['barcode'])
+            )
+
+
 def receive_atomic(po_id, po_number, line_receipts, final_status,
                    supplier_invoice_number='', charges=None):
     """
@@ -367,7 +443,6 @@ def receive_atomic(po_id, po_number, line_receipts, final_status,
     if charges:
         _validate_charges(charges)
 
-    from config.constants import MOVE_RECEIPT, MOVE_REVALUE
     from database.audit_context import get_user, get_source
     who = get_user()
     src = get_source()
@@ -384,76 +459,7 @@ def receive_atomic(po_id, po_number, line_receipts, final_status,
                 f"'{po_row['status']}' (expected {PO_STATUS_SENT} or {PO_STATUS_PARTIAL})"
             )
 
-        for r in line_receipts:
-            fields = ["received_qty=?", "received_weight=?"]
-            params = [r['new_received_qty'], r.get('new_received_weight', 0)]
-            fields.append("received_units=ROUND(received_units+?, 3)")
-            params.append(as_qty(r['qty_units']))
-            if r['actual_cost'] is not None:
-                fields.append("actual_cost=?")
-                params.append(r['actual_cost'])
-            if r['unit_cost'] is not None:
-                fields.append("unit_cost=?")
-                params.append(r['unit_cost'])
-            fields.append("is_promo=?")
-            params.append(1 if r['is_promo'] else 0)
-            params.append(r['line_id'])
-            conn.execute(
-                f"UPDATE po_lines SET {', '.join(fields)} WHERE id=?", params
-            )
-
-            # Snapshot cost and pre-receipt on-hand qty before either changes,
-            # so a REVALUE row can price the stock already on the shelf at the
-            # old cost — not the units this receipt is bringing in.
-            old_cost_row = conn.execute(
-                "SELECT cost_price FROM products WHERE barcode=?", (r['barcode'],)
-            ).fetchone()
-            old_cost = old_cost_row['cost_price'] if old_cost_row else None
-            pre_soh_row = conn.execute(
-                "SELECT quantity FROM stock_on_hand WHERE barcode=?", (r['barcode'],)
-            ).fetchone()
-            pre_qty = pre_soh_row['quantity'] if pre_soh_row else 0.0
-
-            conn.execute("""
-                INSERT INTO stock_on_hand (barcode, quantity)
-                VALUES (?, ?)
-                ON CONFLICT(barcode) DO UPDATE SET
-                    quantity = quantity + excluded.quantity,
-                    last_updated = CURRENT_TIMESTAMP
-            """, (r['barcode'], r['qty_units']))
-            conn.execute("""
-                INSERT INTO stock_movements
-                    (barcode, movement_type, quantity, reference, notes, created_by, source)
-                VALUES (?, ?, ?, ?, '', ?, ?)
-            """, (r['barcode'], MOVE_RECEIPT, r['qty_units'], po_number, who, src))
-
-            if r.get('use_by_date'):
-                conn.execute("""
-                    INSERT INTO product_batches
-                        (barcode, po_line_id, received_date, use_by_date, qty_received)
-                    VALUES (?, ?, date('now'), ?, ?)
-                """, (r['barcode'], r['line_id'], r['use_by_date'], r['qty_units']))
-
-            if r['unit_cost'] and r['unit_cost'] > 0 and not r['is_promo']:
-                if old_cost is not None and float(old_cost) != float(r['unit_cost']):
-                    value_delta = (float(r['unit_cost']) - float(old_cost)) * float(pre_qty)
-                    note = (
-                        f"Cost changed ${old_cost:.2f} → ${r['unit_cost']:.2f}"
-                        f"  |  {pre_qty:.0f} units on hand revalued"
-                        f"  |  value {'+' if value_delta >= 0 else ''}{value_delta:.2f}"
-                    )
-                    conn.execute("""
-                        INSERT INTO stock_movements
-                            (barcode, movement_type, quantity, reference, notes,
-                             created_by, source, old_cost, new_cost, value_delta)
-                        VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?)
-                    """, (r['barcode'], MOVE_REVALUE, po_number, note, who, src,
-                          old_cost, r['unit_cost'], value_delta))
-                conn.execute(
-                    "UPDATE products SET cost_price=?, updated_at=CURRENT_TIMESTAMP"
-                    " WHERE barcode=?",
-                    (r['unit_cost'], r['barcode'])
-                )
+        _receive_lines(conn, po_number, line_receipts, who, src)
 
         conn.execute("UPDATE po_lines SET counted_units=NULL, counted_use_by=NULL WHERE po_id=?", (po_id,))
         conn.execute(
