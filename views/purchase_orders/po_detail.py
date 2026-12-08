@@ -1,5 +1,6 @@
-from utils.buy_unit import contents_unit, count_text, normalise
+from utils.buy_unit import contents_unit, count_text, normalise, shown
 from PyQt6.QtWidgets import (
+    QApplication,
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
     QTableWidget, QTableWidgetItem, QHeaderView, QMessageBox,
     QLineEdit, QDoubleSpinBox, QDialog, QFormLayout, QSpinBox,
@@ -41,6 +42,7 @@ class PODetail(BaseView):
         self._line_tax_rates = []
         self.setMinimumSize(1400, 800)
         self._build_ui()
+        self._size_to_screen()
         self.load()
 
     def _build_ui(self):
@@ -137,6 +139,9 @@ class PODetail(BaseView):
             hdr.setSectionResizeMode(_ci, QHeaderView.ResizeMode.Interactive)
         # Description (col 1) absorbs leftover space; Supplier cols (2, 3) are next priority
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        # Keep the short columns narrow so Barcode and Description have room.
+        for _ci, _width in {0: 140, 2: 80, 3: 100, 4: 75, 5: 90, 6: 90, 10: 60, 11: 90}.items():
+            self.table.setColumnWidth(_ci, _width)
         # Columns 10 and 11 are shown straight after Pack Qty.
         hdr.moveSection(10, 3)
         hdr.moveSection(11, 4)
@@ -147,6 +152,14 @@ class PODetail(BaseView):
         self.table.doubleClicked.connect(self._open_product)
         self.table.setToolTip("Double-click any row to open product details")
         layout.addWidget(self.table)
+
+    def _size_to_screen(self):
+        """Open wide, up to 1850px, without running off a smaller screen."""
+        screen = QApplication.primaryScreen()
+        if screen:
+            area = screen.availableGeometry()
+            self.resize(max(1400, min(1850, area.width() - 40)),
+                        max(800, min(900, area.height() - 60)))
 
     def _build_totals_row(self, layout):
         totals_row = QHBoxLayout()
@@ -534,7 +547,7 @@ class PODetail(BaseView):
         ctn_item.setFlags(ctn_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         ctn_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         self.table.setItem(r, 2, ctn_item)
-        for col, text in ((10, pack_unit), (11, buy_unit)):
+        for col, text in ((10, pack_unit), (11, shown(buy_unit))):
             cell = QTableWidgetItem(text)
             cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
             cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -643,6 +656,22 @@ class PODetail(BaseView):
             needed = fm.horizontalAdvance(text) + PADDING
             if self.table.columnWidth(col) < needed:
                 self.table.setColumnWidth(col, needed)
+        self._fit_description()
+
+    def _fit_description(self):
+        """Description takes the spare width, but never less than 320px: on a
+        narrow screen the table scrolls sideways instead."""
+        hdr = self.table.horizontalHeader()
+        others = sum(self.table.columnWidth(c) for c in range(self.table.columnCount()) if c != 1)
+        if self.table.viewport().width() - others >= 320:
+            hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        else:
+            hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+            self.table.setColumnWidth(1, 320)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        QTimer.singleShot(0, self._fit_description)
 
     def _set_period(self, label, d_from, d_to):
         self._date_from.setDate(QDate(d_from.year, d_from.month, d_from.day))

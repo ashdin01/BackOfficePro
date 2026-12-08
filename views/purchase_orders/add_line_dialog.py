@@ -1,5 +1,5 @@
 from config.constants import BUY_UNITS
-from utils.buy_unit import contents_unit, count_text, fixed_size, normalise, option_label
+from utils.buy_unit import contents_unit, count_text, fixed_size, normalise, option_label, shown
 from views.widgets.qty_spin import QtySpinBox
 from utils.quantity import as_qty
 from PyQt6.QtWidgets import (
@@ -151,9 +151,9 @@ class AddLineDialog(QDialog):
         self.contains.setEnabled(not size)
         if size:
             self.contains.setValue(size)
-        self.qty.setSuffix(f" {unit}(s)")
+        self.qty.setSuffix(f" {shown(unit)}(s)" if shown(unit) else "")
         if not self._unit_mode:
-            self.pack_price_label.setText(f"Price per {unit}")
+            self.pack_price_label.setText(f"Price per {shown(unit) or 'pack'}")
         self._update_unit_preview()
 
     def _on_contains(self):

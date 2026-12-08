@@ -2,8 +2,7 @@
 Purchase Order PDF generator for BackOfficePro.
 Black-and-white, print-safe layout. No coloured backgrounds or text.
 """
-from config.constants import DEFAULT_BUY_UNIT
-from utils.buy_unit import contents_unit, normalise
+from utils.buy_unit import contents_unit, is_plain, normalise, shown
 from utils.quantity import as_qty, line_pack_size, pack_size
 import os
 from datetime import datetime
@@ -118,6 +117,7 @@ def generate_po_pdf(po_id: int, output_path: str) -> str:
     from database.connection import get_connection
     import models.po_lines as lines_model
     import models.product as product_model
+    import models.department as department_model
     import models.product_suppliers as product_suppliers_model
 
     conn = get_connection()
@@ -249,7 +249,10 @@ def generate_po_pdf(po_id: int, output_path: str) -> str:
     line_no = 0
     line_rates = set()   # non-zero GST rates seen on lines
     tot_cartons = 0
-    weighed_tbd = 0      # variable weight lines not priced until weighed
+    unpriced = 0         # lines sent without our price: fresh, or not yet weighed
+    # Fresh prices change daily, so a supplier is never shown what we last paid.
+    fresh_ids = {d["id"] for d in department_model.get_all()
+                 if (d["code"] or "").upper() == "FRESH"}
     priced_lines = 0
     tot_units   = 0
     notes_out = []   # (line number it follows, text)
@@ -285,19 +288,22 @@ def generate_po_pdf(po_id: int, output_path: str) -> str:
 
         buy_unit = normalise(line["buy_unit"])
         # Cartons, bags etc only mean something when ordered that way
-        by_pack = not unit_mode and (pack_qty > 1 or buy_unit != DEFAULT_BUY_UNIT)
+        by_pack = not unit_mode and (pack_qty > 1 or not is_plain(buy_unit))
 
-        # As on the order screen: a variable weight line has no total until weighed.
+        # A variable weight line has no total until weighed.
         is_vw  = bool(product and product["variable_weight"])
         weight = float(line["received_weight"] or 0)
+        fresh_on_order = bool(
+            _po_type == "PO" and product and product["department_id"] in fresh_ids
+            and not float(line["received_units"] or 0))
 
         raw_cost = line["unit_cost"]
         try:
             unit_cost = float(raw_cost)
             cost_str  = f"${unit_cost * (pack_qty if by_pack else 1):.2f}"
-            if is_vw and weight <= 0:
-                weighed_tbd += 1
-                cost_str, total_str = "", "— TBD"
+            if fresh_on_order or (is_vw and weight <= 0):
+                unpriced += 1
+                cost_str, total_str = "", "TBC"
             else:
                 line_total   = (weight * unit_cost * (-1 if is_return else 1) if is_vw
                                 else total_units * unit_cost)
@@ -310,7 +316,8 @@ def generate_po_pdf(po_id: int, output_path: str) -> str:
             total_str = "-"
 
         tot_cartons += cartons if by_pack else 0
-        tot_units   += total_units
+        if not is_vw:                  # a weighed item has no known unit total
+            tot_units += total_units
 
         tbl_data.append([
             Paragraph(str(line_no),   st["body"]),
@@ -319,9 +326,9 @@ def generate_po_pdf(po_id: int, output_path: str) -> str:
             Paragraph(line["description"],  st["body"]),
             Paragraph(str(pack_qty),  st["ctr"]),
             Paragraph(pack_unit,      st["body"]),
-            Paragraph(buy_unit,       st["body"]),
+            Paragraph(shown(buy_unit), st["body"]),
             Paragraph(str(cartons),   st["ctr"]),
-            Paragraph(str(total_units), st["right"]),
+            Paragraph("" if is_vw else str(total_units), st["right"]),
             Paragraph(cost_str,       st["right"]),
             Paragraph(total_str,      st["right"]),
         ])
@@ -364,20 +371,20 @@ def generate_po_pdf(po_id: int, output_path: str) -> str:
         gst_label = f"GST ({line_rates.pop():g}%):"
     else:
         gst_label = "GST (mixed rates):"
-    if weighed_tbd:
+    if unpriced:
         story.append(Paragraph(
-            f"Totals exclude {weighed_tbd} variable weight line(s), invoiced at delivery.",
+            f"Totals exclude {unpriced} line(s) with price to be confirmed.",
             st["body"]))
         story.append(Spacer(1, 4))
     qty_label = "ORDER QTY:" if not is_return else "RETURN QTY:"
-    all_tbd = weighed_tbd and not priced_lines
+    all_tbc = unpriced and not priced_lines
     def money(value):
-        return "TBD" if all_tbd else fmt_money(value)
-    if all_tbd:
+        return "TBC" if all_tbc else fmt_money(value)
+    if all_tbc:
         gst_label = "GST:"
     totals_tbl = Table([
         [Paragraph(qty_label, st["total_label"]),
-         Paragraph(f"{tot_cartons} packs / {tot_units} units", st["total_value"])],
+         Paragraph(f"{tot_cartons} packs / {tot_units} units" if tot_units else f"{tot_cartons} packs", st["total_value"])],
         [Paragraph("Subtotal (ex GST):", st["total_label"]),
          Paragraph(money(subtotal),       st["total_value"])],
         [Paragraph(gst_label,            st["total_label"]),

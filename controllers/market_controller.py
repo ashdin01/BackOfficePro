@@ -5,6 +5,7 @@ from datetime import datetime
 
 import models.market_invoice as market_model
 import models.purchase_order as po_model
+import models.sales_daily as sales_model
 import models.supplier as supplier_model
 import controllers.settings_controller as settings_ctrl
 from config.constants import CASH_SUPPLIER_CODE, DEFAULT_BUY_UNIT, PO_CHARGE_TYPE_OTHER
@@ -24,9 +25,22 @@ def unit_basis(unit) -> str:
     return 'kg' if (unit or '').strip().lower() == 'kg' else 'ea'
 
 
+def _sold(sales, barcode, basis):
+    """Kilograms for a kg product, otherwise the number sold; None if unknown."""
+    row = sales.get(barcode)
+    if row is None:
+        return None
+    if basis == 'kg' and row['kg']:
+        return row['kg']
+    return round(row['units'], 3)
+
+
 def get_reference_data() -> dict:
     data = market_model.get_reference_data()
+    recent = sales_model.get_recent_sales()
     return {
+        'sales_from': recent['from'],
+        'sales_to':   recent['to'],
         'as_of': datetime.now().isoformat(timespec='minutes'),
         'sellers': [{'id': s['id'], 'name': s['name'], 'is_cash': s['code'] == CASH_SUPPLIER_CODE}
                     for s in data['sellers']],
@@ -41,6 +55,7 @@ def get_reference_data() -> dict:
         } for o in data['open_orders']],
         'products': [{
             'barcode':     p['barcode'],
+            'sold_7d':     _sold(recent['products'], p['barcode'], unit_basis(p['unit'])),
             'plu':         p['plu'] or '',
             'description': p['description'],
             'basis':       unit_basis(p['unit']),

@@ -144,9 +144,11 @@ def test_pdf_leaves_variable_weight_total_blank(db_conn, supplier_id, product_ba
     out = str(tmp_path / 'po.pdf')
     generate_po_pdf(po_id, out)
     text = subprocess.run(['pdftotext', '-layout', out, '-'], capture_output=True, text=True).stdout
-    assert 'TBD' in text and 'Bag' in text and '$24.00' not in text
+    assert 'TBC' in text and 'Bag' in text and '$24.00' not in text
     assert '$0.00' not in text
     assert '$48.00' not in text
+    row = next(l for l in text.splitlines() if 'Pumpkin' in l)
+    assert ' 40 ' not in row and '40 units' not in text      # no unit total when weighed
 
 
 def test_added_unit_types():
@@ -165,3 +167,46 @@ def test_a_pack_of_one_is_kept(qtbot, db_conn, supplier_id, product_barcode):
     view = PODetail(po_id=po_id)
     qtbot.addWidget(view)
     assert [view.table.item(0, c).text() for c in (2, 11, 6)] == ['1', 'Bunch', '15']
+
+
+def test_pdf_hides_our_price_on_fresh_items_only(db_conn, supplier_id, product_barcode, tmp_path):
+    import shutil
+    import subprocess
+    from utils.po_pdf import generate_po_pdf
+    if not shutil.which('pdftotext'):
+        pytest.skip('pdftotext not installed')
+    db_conn.execute("INSERT OR IGNORE INTO departments (code, name) VALUES ('FRESH', 'Fresh')")
+    fresh = db_conn.execute("SELECT id FROM departments WHERE code='FRESH'").fetchone()['id']
+    db_conn.execute("""
+        INSERT INTO products (barcode, description, department_id, supplier_id, unit,
+                              sell_price, cost_price)
+        VALUES ('AVO', 'Avocado', ?, ?, 'ea', 3, 1.75)
+    """, (fresh, supplier_id))
+    db_conn.commit()
+    po_id = po_ctrl.create_po(supplier_id)
+    po_ctrl.add_po_line(po_id, 'AVO', 'Avocado', 2, unit_cost=1.75, pack_qty=20)
+    po_ctrl.add_po_line(po_id, product_barcode, 'Tinned Thing', 1, unit_cost=2.0, pack_qty=6)
+
+    def text():
+        out = str(tmp_path / 'po.pdf')
+        generate_po_pdf(po_id, out)
+        return subprocess.run(['pdftotext', '-layout', out, '-'],
+                              capture_output=True, text=True).stdout
+
+    body = text()
+    avocado = next(l for l in body.splitlines() if 'Avocado' in l)
+    assert 'TBC' in avocado and '$' not in avocado and ' 40 ' in avocado
+    assert '$35.00' not in body and '$70.00' not in body
+    assert '$12.00' in next(l for l in body.splitlines() if 'Tinned Thing' in l)
+
+
+def test_no_unit_type(qtbot, supplier_id, product_barcode):
+    from views.purchase_orders.po_detail import PODetail
+    assert normalise('-') == '-'
+    assert (count_text(3, '-'), describe('-', 1, 'ea'), describe('-', 12, 'ea')) == ('3', 'ea', '12 ea')
+    _link(product_barcode, supplier_id, '-', 12)
+    po_id = po_ctrl.create_po(supplier_id)
+    po_ctrl.add_po_line(po_id, product_barcode, 'Thing', 2, unit_cost=1, pack_qty=12)
+    view = PODetail(po_id=po_id)
+    qtbot.addWidget(view)
+    assert [view.table.item(0, c).text() for c in (2, 11, 6)] == ['12', '', '2']

@@ -1,7 +1,8 @@
 """What goods are bought as (a tray, a bin, a dec), as opposed to what is inside
 (12 each, 300 kg). Only the wording and, for dec measures, the size differ:
 stock and cost are always worked out from the contents."""
-from config.constants import BUY_UNITS, BUY_UNIT_FIXED_SIZE, BUY_UNIT_PLURALS, DEFAULT_BUY_UNIT
+from config.constants import (BUY_UNITS, BUY_UNIT_FIXED_SIZE, BUY_UNIT_PLURALS, DEFAULT_BUY_UNIT,
+                              NO_BUY_UNIT)
 from utils.quantity import as_qty
 
 
@@ -20,14 +21,27 @@ def option_label(buy_unit) -> str:
     return f"{buy_unit} ({size})" if size else buy_unit
 
 
-def plural(buy_unit, count) -> str:
+def shown(buy_unit) -> str:
+    """The Unit Type as printed on an order: blank when there is none."""
     name = normalise(buy_unit)
+    return '' if name == NO_BUY_UNIT else name
+
+
+def is_plain(buy_unit) -> bool:
+    """Carton (the default) or none: a pack of 1 is then just a single item."""
+    return normalise(buy_unit) in (DEFAULT_BUY_UNIT, NO_BUY_UNIT)
+
+
+def plural(buy_unit, count) -> str:
+    name = shown(buy_unit)
+    if not name:
+        return ''
     return name if abs(float(count)) == 1 else BUY_UNIT_PLURALS.get(name, name + "s")
 
 
 def count_text(count, buy_unit) -> str:
     """'3 Trays', '1 Bin'."""
-    return f"{as_qty(count)} {plural(buy_unit, count)}"
+    return f"{as_qty(count)} {plural(buy_unit, count)}".rstrip()
 
 
 def contents_unit(unit, product_unit=None) -> str:
@@ -48,6 +62,8 @@ def contents_unit(unit, product_unit=None) -> str:
 def describe(buy_unit, size, unit) -> str:
     """'Tray (12 ea)', 'Bin (300 kg)'. A single item in a 'carton' is just 'ea'."""
     size = as_qty(size, 1)
-    if size == 1 and normalise(buy_unit) == DEFAULT_BUY_UNIT:
+    if size == 1 and is_plain(buy_unit):
         return contents_unit(unit)
+    if not shown(buy_unit):
+        return f"{size} {contents_unit(unit)}"
     return f"{normalise(buy_unit)} ({size} {contents_unit(unit)})"

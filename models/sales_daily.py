@@ -282,6 +282,30 @@ def get_sales_for_barcodes_range(barcodes, date_from, date_to):
         return result
 
 
+def get_recent_sales(days=7, today=None) -> dict:
+    """What each product sold in the `days` days before today (today excluded).
+
+    Products with no PLU mapped are absent. Returns {'from', 'to', 'products': {barcode: {'units', 'kg'}}}:
+    'units' counts pre-packs by their size, 'kg' is the weight sold.
+    """
+    today = today or date.today()
+    start, end = str(today - timedelta(days=days)), str(today - timedelta(days=1))
+    with db_conn() as conn:
+        rows = conn.execute("""
+            SELECT COALESCE(su.master_barcode, m.barcode)               AS barcode,
+                   COALESCE(SUM(d.quantity * COALESCE(su.unit_qty, 1)), 0) AS units,
+                   COALESCE(SUM(d.weight_kg), 0)                        AS kg
+            FROM plu_barcode_map m
+            LEFT JOIN product_selling_units su ON su.barcode = m.barcode AND su.active = 1
+            LEFT JOIN sales_daily d ON d.plu = CAST(m.plu AS TEXT)
+                                   AND d.sale_date BETWEEN ? AND ?
+            GROUP BY 1
+        """, (start, end)).fetchall()
+        return {'from': start, 'to': end,
+                'products': {r['barcode']: {'units': r['units'], 'kg': round(r['kg'], 3)}
+                             for r in rows}}
+
+
 # ── Backfill helper ───────────────────────────────────────────────────────────
 
 def backfill_movements(plu, barcode: str):

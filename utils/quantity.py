@@ -24,6 +24,6 @@ def line_pack_size(line_pack, fallback, buy_unit='Carton'):
     also what older lines hold when none was recorded, so then use fallback
     (the product / supplier-link size)."""
     size = pack_size(line_pack)
-    if size != 1 or (buy_unit or 'Carton') != 'Carton':
+    if size != 1 or (buy_unit or 'Carton') not in ('Carton', '-'):
         return size
     return pack_size(fallback)

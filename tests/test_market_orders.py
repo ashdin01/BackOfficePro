@@ -133,3 +133,34 @@ def test_api_send_orders(setup):
     resp = client.post('/api/v1/market/orders', json=body, headers=key)
     assert resp.status_code == 200 and len(resp.get_json()['drafts']) == 1
     assert client.post('/api/v1/market/orders', json={'orders': 'x'}, headers=key).status_code == 400
+
+
+def test_phone_gets_last_seven_days_of_sales(db_conn, setup, monkeypatch):
+    from datetime import date
+    import models.sales_daily as sales_model
+    import scripts.import_sales as import_sales
+    import_sales.ensure_tables()
+    db_conn.execute("CREATE TABLE IF NOT EXISTS plu_barcode_map (plu INTEGER PRIMARY KEY, barcode TEXT)")
+    db_conn.execute("UPDATE products SET unit='ea' WHERE barcode='CAPS'")
+    for plu, barcode in [(1, 'PUMP'), (2, 'CAPS')]:
+        db_conn.execute("INSERT INTO plu_barcode_map (plu, barcode) VALUES (?, ?)", (plu, barcode))
+    for day, plu, qty, kg in [('2026-12-08', '1', 3, 1.23), ('2026-12-02', '1', 1, 0.5),
+                              ('2026-12-01', '1', 9, 9.0),      # outside the week
+                              ('2026-12-05', '2', 26, 0)]:
+        db_conn.execute("INSERT INTO sales_daily (sale_date, plu, plu_name, quantity, weight_kg) "
+                        "VALUES (?, ?, 'x', ?, ?)", (day, plu, qty, kg))
+    db_conn.execute("INSERT INTO sales_daily (sale_date, plu, plu_name, quantity, weight_kg) "
+                    "VALUES ('2026-12-09', '2', 'x', 100, 0)")      # today: not counted
+    db_conn.commit()
+
+    class Today(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 9)
+    monkeypatch.setattr(sales_model, 'date', Today)
+    data = market_ctrl.get_reference_data()
+    sold = {p['barcode']: p['sold_7d'] for p in data['products']}
+    assert (data['sales_from'], data['sales_to']) == ('2026-12-02', '2026-12-08')
+    assert sold['PUMP'] == pytest.approx(1.73)      # kg, not the number of weighings
+    assert sold['CAPS'] == 26
+    assert sold['BANA'] is None                     # no PLU mapped

@@ -300,10 +300,10 @@ Use Stock Adjust to manually correct individual product stock levels outside of 
 
 ## Unit Type (carton, tray, bin, bag, dec)
 
-What a pack is called, separate from what is inside it (**Unit**). Choose **Carton**, **Box**, **Tray**, **Punnet**, **Bag**, **Bin**, **Bunch**, **Half-Dec (5)** or **Dec (10)** per supplier under Product Detail → Supplier details, with the pack size (e.g. Tray × 12 ea, Bin × 300 kg). Dec and Half-Dec fill in the size.
+What a pack is called, separate from what is inside it (**Unit**). Choose **-** (none), **Carton**, **Box**, **Tray**, **Punnet**, **Bag**, **Bin**, **Bunch**, **Half-Dec (5)** or **Dec (10)** per supplier under Product Detail → Supplier details, with the pack size (e.g. Tray × 12 ea, Bin × 300 kg). Dec and Half-Dec fill in the size.
 
 - **New order lines** take the supplier's setting. In **Add Line** you can change it for that order, and type either the price per pack or the unit cost.
-- **On the order screen and PDF** the columns read Pack Qty, Unit, Unit Type (e.g. 20, kg, Bag). Order Qty is the number of packs and Price is per pack. A variable weight line shows no price or line total until it is weighed; an order made only of such lines shows its total as TBD.
+- **On the order screen and PDF** the columns read Pack Qty, Unit, Unit Type (e.g. 20, kg, Bag). Order Qty is the number of packs and Price is per pack. On the screen a variable weight line shows no price or line total until it is weighed. On the **PDF sent to the supplier**, every item in the **Fresh** department, and any unweighed item, has a blank price and **TBC** as its line total; such lines are left out of the totals.
 - **Receiving** a kg item asks for the actual weight once. The cost box starts at the product's current cost: check it against the order.
 
 ---
@@ -337,6 +337,8 @@ On the **Shopping list** tab, tap **Make shopping list** and set the number of c
 **The afternoon before: send orders**
 
 On the Shopping list tab tap **Send orders**. Items are split by their default supplier; you can move one for the day. Each supplier gets a **draft** purchase order to review and send on the PC. Items with no supplier, or a supplier ticked **Placeholder only**, stay as "buy at market". Sending again updates the drafts; anything already marked Sent is not ordered twice.
+
+The list shows what each item sold in the 7 days before today (kg for weighed items, otherwise a count), with the date range. Figures are as of the last time the phone reached the PC.
 
 When you pick a seller with an open order on an invoice, its lines are filled in. Remove what was not supplied and add anything else. **Finish invoice** receives that order and treats it as finished.
 
