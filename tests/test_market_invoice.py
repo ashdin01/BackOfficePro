@@ -202,3 +202,12 @@ def test_po_list_closes_a_received_market_order(qtbot, setup, monkeypatch):
     monkeypatch.setattr(QMessageBox, 'question', lambda *a, **k: QMessageBox.StandardButton.Yes)
     view._close_po()
     assert view.active_table.rowCount() == 0
+
+
+def test_invoice_keeps_the_suppliers_pack_unit(db_conn, setup):
+    db_conn.execute("INSERT INTO product_suppliers (barcode, supplier_id, pack_qty, pack_unit) "
+                    "VALUES ('NECT', ?, 10, 'Bunch')", (setup['seller'],))
+    db_conn.commit()
+    market_ctrl.record_invoice(_invoice(setup))
+    link = _row(db_conn, "SELECT pack_qty, pack_unit FROM product_suppliers WHERE barcode='NECT'")
+    assert (link['pack_qty'], link['pack_unit']) == (13, 'Bunch')

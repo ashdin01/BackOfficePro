@@ -85,7 +85,11 @@ MOVE_TYPES = [
 ]
 
 # Units
-UNITS = ['ea', 'kg', 'l', 'pk', 'ctn', 'g', 'ml']
+UNITS = ['ea', 'kg', 'l', 'pk', 'ctn', 'g', 'ml', 'Bunch']          # product unit of measure
+PACK_UNITS = UNITS                                                  # what is inside a pack
+BUY_UNITS = ['Carton', 'Tray', 'Bin', 'Bag', 'Half-Dec', 'Dec']     # what it is bought as
+BUY_UNIT_FIXED_SIZE = {'Half-Dec': 5, 'Dec': 10}
+DEFAULT_BUY_UNIT = 'Carton'
 
 # Gross profit thresholds (percentage)
 GP_WARN_THRESHOLD = 30.0   # at or above → good (green)

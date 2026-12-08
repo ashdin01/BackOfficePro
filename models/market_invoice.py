@@ -20,10 +20,12 @@ def get_reference_data() -> dict:
         products = conn.execute("""
             SELECT p.barcode, p.plu, p.description, p.unit, p.sell_price, p.cost_price,
                    p.tax_rate, p.order_prep_include, p.carton_sku, p.pack_qty,
-                   last.carton_size AS last_size, last.carton_price AS last_price
+                   last.carton_size AS last_size, last.carton_price AS last_price,
+                   last.buy_unit AS last_buy_unit, def.buy_unit AS default_buy_unit
             FROM products p
+            LEFT JOIN product_suppliers def ON def.barcode = p.barcode AND def.is_default = 1
             LEFT JOIN (
-                SELECT barcode, carton_size, carton_price FROM market_invoice_lines
+                SELECT barcode, carton_size, carton_price, buy_unit FROM market_invoice_lines
                 WHERE id IN (SELECT MAX(id) FROM market_invoice_lines GROUP BY barcode)
             ) last ON last.barcode = p.barcode
             WHERE p.active = 1
@@ -147,11 +149,12 @@ def _record_line(conn, po_id, po_number, invoice_id, line, link_supplier_id, who
     conn.execute("""
         INSERT INTO market_invoice_lines
             (invoice_id, barcode, description, cartons, carton_size, basis, carton_price,
-             unit_cost, old_cost, old_sell, new_sell)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             unit_cost, old_cost, old_sell, new_sell, buy_unit)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (invoice_id, barcode, line['description'], line['cartons'], line['carton_size'],
           line['basis'], line['carton_price'], line['unit_cost'],
-          old['cost_price'] if old else None, old['sell_price'] if old else None, new_sell))
+          old['cost_price'] if old else None, old['sell_price'] if old else None, new_sell,
+          line['buy_unit'] or 'Carton'))
 
     if old is None:
         # Not a product yet: keep it visible on the order; no stock until linked.
@@ -165,10 +168,11 @@ def _record_line(conn, po_id, po_number, invoice_id, line, link_supplier_id, who
 
     units = round(line['cartons'] * line['carton_size'], 3)
     line_id = conn.execute("""
-        INSERT INTO po_lines (po_id, barcode, description, ordered_qty, unit_cost, pack_qty)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO po_lines
+            (po_id, barcode, description, ordered_qty, unit_cost, pack_qty, buy_unit)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
     """, (po_id, barcode, line['description'], line['cartons'], line['unit_cost'],
-          line['carton_size'])).lastrowid
+          line['carton_size'], line['buy_unit'] or 'Carton')).lastrowid
     po_model._receive_lines(conn, po_number, [{
         'line_id': line_id, 'barcode': barcode, 'new_received_qty': line['cartons'],
         # Weighed products are valued from the weight column.
@@ -186,12 +190,16 @@ def _record_line(conn, po_id, po_number, invoice_id, line, link_supplier_id, who
 
     if link_supplier_id:
         # Remember who it came from; the product's default supplier is untouched.
-        conn.execute("""
-            INSERT INTO product_suppliers (barcode, supplier_id, is_default, pack_qty, pack_unit)
-            VALUES (?, ?, 0, ?, ?)
+        # An older phone app sends no buy_unit: leave the supplier's as it is.
+        keep = "" if line['buy_unit'] is None else ", buy_unit=excluded.buy_unit"
+        conn.execute(f"""
+            INSERT INTO product_suppliers
+                (barcode, supplier_id, is_default, pack_qty, pack_unit, buy_unit)
+            VALUES (?, ?, 0, ?, ?, ?)
             ON CONFLICT(barcode, supplier_id)
-            DO UPDATE SET pack_qty=excluded.pack_qty, pack_unit=excluded.pack_unit
-        """, (barcode, link_supplier_id, line['carton_size'], line['basis'].upper()))
+            DO UPDATE SET pack_qty=excluded.pack_qty{keep}
+        """, (barcode, link_supplier_id, line['carton_size'], line['basis'],
+              line['buy_unit'] or 'Carton'))
 
 
 def get_price_changes(client_refs: list) -> list:

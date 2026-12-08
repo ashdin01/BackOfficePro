@@ -138,7 +138,7 @@ class TestCsvProductRows:
         data_row = rows[6]
         pack_col = 2
         assert "6" in data_row[pack_col]
-        assert "EA" in data_row[pack_col]
+        assert "ea" in data_row[pack_col]
 
 
 # ── Note lines ────────────────────────────────────────────────────────────────

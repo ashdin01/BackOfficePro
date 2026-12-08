@@ -46,12 +46,23 @@ def renumber_sort_order(po_id: int, ordered_ids: list):
         conn.commit()
 
 
-def add(po_id, barcode, description, ordered_qty, unit_cost=0, notes='', pack_qty=1):
+def add(po_id, barcode, description, ordered_qty, unit_cost=0, notes='', pack_qty=1,
+        buy_unit=None):
+    """buy_unit None takes what this order's supplier sells the product as."""
     with db_conn() as conn:
+        if buy_unit is None:
+            row = conn.execute("""
+                SELECT ps.buy_unit FROM purchase_orders po
+                JOIN product_suppliers ps ON ps.supplier_id = po.supplier_id AND ps.barcode = ?
+                WHERE po.id = ?
+            """, (barcode, po_id)).fetchone()
+            buy_unit = row['buy_unit'] if row else 'Carton'
         conn.execute("""
-            INSERT INTO po_lines (po_id, barcode, description, ordered_qty, unit_cost, notes, pack_qty)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (po_id, barcode, description, ordered_qty, unit_cost, notes, pack_size(pack_qty)))
+            INSERT INTO po_lines
+                (po_id, barcode, description, ordered_qty, unit_cost, notes, pack_qty, buy_unit)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (po_id, barcode, description, ordered_qty, unit_cost, notes, pack_size(pack_qty),
+              buy_unit))
         conn.commit()
 
 

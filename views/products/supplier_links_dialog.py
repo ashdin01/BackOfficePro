@@ -1,3 +1,5 @@
+from utils.buy_unit import fixed_size, normalise, option_label
+from config.constants import BUY_UNITS, PACK_UNITS
 from views.widgets.qty_spin import QtySpinBox
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QLabel, QPushButton,
@@ -8,7 +10,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QShortcut, QKeySequence
 import config.styles as styles
 
-PACK_UNIT_OPTIONS = ['ea', 'kg', 'l', 'pk', 'ctn', 'g', 'ml']
+PACK_UNIT_OPTIONS = PACK_UNITS
 
 
 class SupplierLinksDialog(QDialog):
@@ -41,7 +43,7 @@ class SupplierLinksDialog(QDialog):
             "Contact a manager to make changes."
             if self._read_only else
             "The Default supplier determines which purchase orders this product appears in. "
-            "Set the Supplier SKU and carton pack size per supplier."
+            "Set the Supplier SKU, pack size and unit type per supplier."
         )
         note = QLabel(note_text)
         note.setStyleSheet(styles.STYLE_LABEL_MUTED)
@@ -49,11 +51,14 @@ class SupplierLinksDialog(QDialog):
         layout.addWidget(note)
 
         self.table = QTableWidget()
-        self.table.setColumnCount(7)
+        self.table.setColumnCount(8)
         self.table.setHorizontalHeaderLabels(
             ["Supplier", "Supplier SKU", "Pack Qty", "Unit",
-             "Cost Price (ex GST)", "Default", ""]
+             "Cost Price (ex GST)", "Default", "", "Unit Type"]
         )
+        # Column 7 is shown after Unit: Pack Qty 20, Unit kg, Unit Type Bag.
+        self.table.horizontalHeader().moveSection(7, 4)
+        self.table.setColumnWidth(7, 120)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.setColumnWidth(1, 150)
         self.table.setColumnWidth(2, 75)
@@ -134,12 +139,23 @@ class SupplierLinksDialog(QDialog):
                 unit_cb.addItems(PACK_UNIT_OPTIONS)
                 # Match case-insensitively: existing rows may still have an
                 # upper-case value stored from before the list was lower-cased.
-                pack_unit_val = (entry.get('pack_unit') or 'ea').lower()
-                unit_cb.setCurrentText(pack_unit_val if pack_unit_val in PACK_UNIT_OPTIONS else 'ea')
+                stored = (entry.get('pack_unit') or 'ea').lower()
+                unit_cb.setCurrentText(
+                    next((u for u in PACK_UNIT_OPTIONS if u.lower() == stored), 'ea'))
                 unit_cb.currentTextChanged.connect(
                     lambda text, i=r: self._product_suppliers[i].__setitem__('pack_unit', text)
                 )
                 self.table.setCellWidget(r, 3, unit_cb)
+
+            # Col 7 — Unit Type (shown after Unit)
+            if self._read_only:
+                self.table.setItem(r, 7, self._ro_cell(option_label(normalise(entry.get('buy_unit')))))
+            else:
+                buy_cb = self._buy_combo(entry.get('buy_unit'))
+                self.table.setCellWidget(r, 7, buy_cb)
+                self._apply_buy_unit(buy_cb, self.table.cellWidget(r, 2))
+                buy_cb.currentIndexChanged.connect(
+                    lambda _, i=r, cb=buy_cb: self._on_buy_unit(i, cb))
 
             # Col 4 — Cost Price ex GST: read-only, most recent cost on file
             # for this supplier from PO history. Not editable here — blank
@@ -178,6 +194,26 @@ class SupplierLinksDialog(QDialog):
 
         self.table.setUpdatesEnabled(True)
 
+    @staticmethod
+    def _buy_combo(current):
+        combo = QComboBox()
+        for unit in BUY_UNITS:
+            combo.addItem(option_label(unit), unit)
+        combo.setCurrentIndex(BUY_UNITS.index(normalise(current)))
+        return combo
+
+    @staticmethod
+    def _apply_buy_unit(combo, qty_spin):
+        """A Dec or Half-Dec has a set size; otherwise the size is typed."""
+        size = fixed_size(combo.currentData())
+        if size:
+            qty_spin.setValue(size)
+        qty_spin.setEnabled(not size)
+
+    def _on_buy_unit(self, row, combo):
+        self._product_suppliers[row]['buy_unit'] = combo.currentData()
+        self._apply_buy_unit(combo, self.table.cellWidget(row, 2))
+
     def _add_supplier_popup(self):
         existing_ids = {e['supplier_id'] for e in self._product_suppliers}
         available = [s for s in self._suppliers if s['id'] not in existing_ids]
@@ -212,11 +248,14 @@ class SupplierLinksDialog(QDialog):
         qty_spin.setFixedWidth(80)
         unit_cb = QComboBox()
         unit_cb.addItems(PACK_UNIT_OPTIONS)
-        unit_cb.setFixedWidth(80)
+        unit_cb.setFixedWidth(130)
         pack_layout.addWidget(qty_spin)
         pack_layout.addWidget(unit_cb)
         pack_layout.addStretch()
+        buy_cb = self._buy_combo(None)
+        buy_cb.currentIndexChanged.connect(lambda _: self._apply_buy_unit(buy_cb, qty_spin))
         form.addRow("Pack Size", pack_layout)
+        form.addRow("Unit Type", buy_cb)
 
         layout.addLayout(form)
         layout.addSpacing(4)
@@ -246,6 +285,7 @@ class SupplierLinksDialog(QDialog):
                 'supplier_sku':  sku_input.text().strip(),
                 'pack_qty':      qty_spin.value(),
                 'pack_unit':     unit_cb.currentText(),
+                'buy_unit':      buy_cb.currentData(),
             })
             self._refresh_table()
             dlg.accept()

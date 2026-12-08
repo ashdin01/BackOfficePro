@@ -63,7 +63,7 @@ class TestPoDetailSupplierSpecificColumns:
         QApplication.processEvents()
 
         assert w.table.item(0, 3).text() == "FORDS-456"
-        assert w.table.item(0, 2).text() == "6 × CTN"
+        assert w.table.item(0, 2).text() == "6"
 
     def test_po_for_default_supplier_shows_its_own_sku_and_pack(
         self, qtbot, test_db, bonsoy_milk, supplier_id
@@ -78,7 +78,7 @@ class TestPoDetailSupplierSpecificColumns:
         QApplication.processEvents()
 
         assert w.table.item(0, 3).text() == "SPIRAL-123"
-        assert w.table.item(0, 2).text() == "12 × CTN"
+        assert w.table.item(0, 2).text() == "12"
 
     def test_unlinked_product_falls_back_to_product_default(
         self, qtbot, test_db, db_conn, dept_id, supplier_id
@@ -102,7 +102,7 @@ class TestPoDetailSupplierSpecificColumns:
         QApplication.processEvents()
 
         assert w.table.item(0, 3).text() == "LEGACY-SKU"
-        assert w.table.item(0, 2).text() == "3 × EA"
+        assert w.table.item(0, 2).text() == "3"
 
 
 # ── add_line_dialog.py Supplier SKU field ────────────────────────────────────────
@@ -119,7 +119,7 @@ class TestAddLineDialogSupplierSku:
         dlg._on_barcode_enter()
 
         assert dlg.sku_label.text() == "FORDS-456"
-        assert "6" in dlg.pack_label.text()
+        assert dlg.contains.value() == 6
 
     def test_shows_default_suppliers_sku(
         self, qtbot, test_db, bonsoy_milk, supplier_id
@@ -132,4 +132,4 @@ class TestAddLineDialogSupplierSku:
         dlg._on_barcode_enter()
 
         assert dlg.sku_label.text() == "SPIRAL-123"
-        assert "12" in dlg.pack_label.text()
+        assert dlg.contains.value() == 12

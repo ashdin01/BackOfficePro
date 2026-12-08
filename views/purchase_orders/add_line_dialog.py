@@ -1,7 +1,10 @@
+from config.constants import BUY_UNITS
+from utils.buy_unit import contents_unit, count_text, fixed_size, normalise, option_label
+from views.widgets.qty_spin import QtySpinBox
 from utils.quantity import as_qty
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QFormLayout,
-    QPushButton, QLabel, QLineEdit, QDoubleSpinBox, QMessageBox,
+    QPushButton, QLabel, QLineEdit, QDoubleSpinBox, QMessageBox, QComboBox,
 )
 from PyQt6.QtCore import Qt, QEvent
 from PyQt6.QtGui import QShortcut, QKeySequence
@@ -56,6 +59,19 @@ class AddLineDialog(QDialog):
         self.pack_label = QLabel("")
         self.pack_label.setStyleSheet("color: steelblue; font-style: italic;")
 
+        # Unit type (bag, tray...) and what is inside: filled from the supplier,
+        # changeable for this order only.
+        self.buy_unit = QComboBox()
+        for unit in BUY_UNITS:
+            self.buy_unit.addItem(option_label(unit), unit)
+        self.contains = QtySpinBox()
+        self.contains.setMinimum(0.001)
+        self.contains.setMaximum(9999)
+        self.contains.setValue(1)
+        self.pack_price = QDoubleSpinBox()
+        self.pack_price.setMaximum(999999)
+        self.pack_price.setDecimals(2)
+
         self.sku_label = QLabel("")
         self.sku_label.setStyleSheet("color: steelblue; font-style: italic;")
 
@@ -64,7 +80,7 @@ class AddLineDialog(QDialog):
         self.qty.setMaximum(99999)
         self.qty.setDecimals(0)
         self.qty.setValue(1)
-        self.qty.setSuffix(" unit(s)" if self._unit_mode else " carton(s)")
+        self.qty.setSuffix(" unit(s)" if self._unit_mode else " Carton(s)")
         self.qty.valueChanged.connect(self._update_unit_preview)
         self.qty.installEventFilter(self)
 
@@ -82,10 +98,20 @@ class AddLineDialog(QDialog):
         form.addRow("Barcode *",       barcode_row)
         form.addRow("Description",     self.description)
         form.addRow("Stock on Hand",   self.on_hand_label)
-        form.addRow("Pack Size",       self.pack_label)
+        if self._unit_mode:
+            form.addRow("Pack Size",   self.pack_label)
+        else:
+            form.addRow("Unit Type",   self.buy_unit)
+            contains_row = QHBoxLayout()
+            contains_row.addWidget(self.contains)
+            contains_row.addWidget(self.pack_label, 1)
+            form.addRow("Contains",    contains_row)
         form.addRow("Supplier SKU",    self.sku_label)
-        form.addRow("Qty (Units) *" if self._unit_mode else "Qty (Cartons) *", self.qty)
+        form.addRow("Qty (Units) *" if self._unit_mode else "Order Qty *", self.qty)
         form.addRow("",                self.unit_preview)
+        if not self._unit_mode:
+            self.pack_price_label = QLabel("Price per Carton")
+            form.addRow(self.pack_price_label, money_field(self.pack_price))
         form.addRow("Unit Cost",       money_field(self.unit_cost))
         form.addRow("Notes",           self.notes)
         layout.addLayout(form)
@@ -106,8 +132,40 @@ class AddLineDialog(QDialog):
         btns.addWidget(cancel_btn)
         layout.addLayout(btns)
 
+        self.buy_unit.currentIndexChanged.connect(self._on_buy_unit)
+        self.contains.valueChanged.connect(self._on_contains)
+        self.pack_price.valueChanged.connect(self._on_pack_price)
+        self.unit_cost.valueChanged.connect(self._on_unit_cost)
+
         QShortcut(QKeySequence("Escape"), self, self.reject)
         QShortcut(QKeySequence("Ctrl+S"), self, self._add)
+
+    def _set_quietly(self, box, value):
+        box.blockSignals(True)
+        box.setValue(value)
+        box.blockSignals(False)
+
+    def _on_buy_unit(self):
+        unit = self.buy_unit.currentData()
+        size = fixed_size(unit)
+        self.contains.setEnabled(not size)
+        if size:
+            self.contains.setValue(size)
+        self.qty.setSuffix(f" {unit}(s)")
+        if not self._unit_mode:
+            self.pack_price_label.setText(f"Price per {unit}")
+        self._update_unit_preview()
+
+    def _on_contains(self):
+        self._pack_qty = self.contains.value()
+        self._set_quietly(self.pack_price, self.unit_cost.value() * self._pack_qty)
+        self._update_unit_preview()
+
+    def _on_pack_price(self):
+        self._set_quietly(self.unit_cost, self.pack_price.value() / self._pack_qty)
+
+    def _on_unit_cost(self):
+        self._set_quietly(self.pack_price, self.unit_cost.value() * self._pack_qty)
 
     def eventFilter(self, obj, event):
         if event.type() == QEvent.Type.KeyPress:
@@ -160,11 +218,19 @@ class AddLineDialog(QDialog):
             self.description.setText(product['description'])
             self.unit_cost.setValue(product['cost_price'])
             self._pack_qty  = product['pack_qty']
-            self._pack_unit = product['pack_unit']
+            self._pack_unit = contents_unit(product['pack_unit'], product.get('product_unit'))
             on_hand = product['on_hand']
             reorder = product['reorder_point']
             self.on_hand_label.setText(styles.html_colored_label(on_hand, reorder))
-            self.pack_label.setText(f"{self._pack_qty} × {self._pack_unit} per carton")
+            if self._unit_mode:
+                self.pack_label.setText(f"{self._pack_qty} × {self._pack_unit}")
+            else:
+                self.pack_label.setText(contents_unit(self._pack_unit))
+                self.buy_unit.setCurrentIndex(BUY_UNITS.index(normalise(product.get('buy_unit'))))
+                self._set_quietly(self.contains, self._pack_qty)
+                self._on_buy_unit()
+                self._pack_qty = self.contains.value()
+                self._on_unit_cost()
             self.sku_label.setText(product.get('supplier_sku') or '—')
             self.qty.setValue(product['suggested_qty'])
             self._update_unit_preview()
@@ -182,8 +248,10 @@ class AddLineDialog(QDialog):
             )
         else:
             total_units = as_qty(qty * self._pack_qty)
+            unit = contents_unit(self._pack_unit)
             self.unit_preview.setText(
-                f"= {total_units} units  ({qty} × {self._pack_qty} {self._pack_unit})"
+                f"= {total_units} {unit}  "
+                f"({count_text(qty, self.buy_unit.currentData())} × {self._pack_qty} {unit})"
             )
 
     def _add(self):
@@ -213,5 +281,6 @@ class AddLineDialog(QDialog):
                 unit_cost=self.unit_cost.value(),
                 notes=note,
                 pack_qty=self._pack_qty,
+                buy_unit=self.buy_unit.currentData(),
             )
         self.accept()

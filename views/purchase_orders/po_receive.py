@@ -1,3 +1,4 @@
+from utils.buy_unit import describe
 from views.widgets.qty_spin import QtySpinBox
 from utils.quantity import as_qty, pack_size
 from PyQt6.QtWidgets import (
@@ -513,6 +514,7 @@ class POReceive(BaseView):
         self._inputs = []
         # line ids whose product group requires a use-by date on receipt
         self._use_by_flagged = set()
+        self._kg_weighed = set()     # line ids whose received qty is the weight
         # row -> (line_total_ex, line_total_inc) as canonical floats, kept in
         # sync by _refresh_line — avoids re-parsing formatted "$1,234.00"
         # display text back into a number every time totals are recalculated.
@@ -556,6 +558,12 @@ class POReceive(BaseView):
         is_vw        = bool(product['variable_weight']) if product else False
         tax_rate     = float(product['tax_rate']) if product and product['tax_rate'] else 0.0
 
+        # A kg item's quantity received IS its weight, so it is asked once.
+        is_kg = bool(product) and (product['unit'] or '').strip().lower() == 'kg'
+        if is_vw and is_kg:
+            self._kg_weighed.add(line['id'])
+        separate_weight = is_vw and not is_kg
+
         ordered_cartons  = int(line['ordered_qty'])
         ordered_units    = as_qty(ordered_cartons * pack_qty)
         received_units   = as_qty(line['received_units'])
@@ -567,7 +575,7 @@ class POReceive(BaseView):
         desc_text = f"⚖ {line['description']}" if is_vw else line['description']
         self.table.setItem(r, 1, self._cell(desc_text))
         self.table.setItem(r, 2, self._cell(
-            f"{pack_qty} × {pack_unit}" if pack_qty > 1 else pack_unit,
+            describe(line['buy_unit'], pack_qty, 'kg' if is_kg else pack_unit),
             Qt.AlignmentFlag.AlignCenter))
         self.table.setItem(r, 3, self._cell(str(ordered_units),  Qt.AlignmentFlag.AlignCenter))
         self.table.setItem(r, 4, self._cell(str(received_units), Qt.AlignmentFlag.AlignCenter))
@@ -584,7 +592,9 @@ class POReceive(BaseView):
         qty_input.setSingleStep(pack_qty)
         counted = line['counted_units']
         qty_input.setValue(as_qty(counted))
-        qty_input.setToolTip("Units received now"
+        if is_kg:
+            qty_input.setSuffix(" kg")
+        qty_input.setToolTip(("Actual weight received now (kg)" if is_kg else "Units received now")
                              + (" (prefilled from mobile count)" if counted else ""))
         self.table.setCellWidget(r, 5, qty_input)
 
@@ -597,7 +607,7 @@ class POReceive(BaseView):
         weight_input.setValue(0.0)
         weight_input.setToolTip("Total weight received for this line")
 
-        if is_vw:
+        if separate_weight:
             self.table.setCellWidget(r, 6, weight_input)
         else:
             # Hide the weight column cell for non-weighed items
@@ -682,11 +692,11 @@ class POReceive(BaseView):
         # ── Signal connections ────────────────────────────────────
         qty_input.valueChanged.connect(lambda _, row=r: self._refresh_line(row))
         cost_input.valueChanged.connect(lambda _, row=r: self._refresh_line(row))
-        if is_vw:
+        if separate_weight:
             weight_input.valueChanged.connect(lambda _, row=r: self._refresh_line(row))
 
         # ── Enter key navigation ──────────────────────────────────
-        if is_vw:
+        if separate_weight:
             # qty → weight → cost → next row qty
             qty_filter = _SpinEnterFilter(weight_input, qty_input)
             qty_input.installEventFilter(qty_filter)
@@ -707,13 +717,13 @@ class POReceive(BaseView):
                 inputs_ref=self._inputs,
                 promo_cb=promo_cb,
                 parent_widget=self,
-                is_weight=is_vw,
+                is_weight=is_vw or is_kg,
             )
         )
 
         self._inputs.append((
             line, pack_qty, qty_input, cost_input, promo_cb,
-            lt_item, remaining_units, is_vw, weight_input, tax_rate, lt_inc_item,
+            lt_item, remaining_units, separate_weight, weight_input, tax_rate, lt_inc_item,
             use_by_cb, use_by_date_edit
         ))
         self._refresh_line(r)
@@ -956,7 +966,10 @@ class POReceive(BaseView):
 
             qty      = qty_input.value()
             cost     = cost_input.value()
-            weight   = weight_input.value() if is_vw else 0.0
+            if line['id'] in self._kg_weighed:
+                weight = qty
+            else:
+                weight = weight_input.value() if is_vw else 0.0
             is_promo = promo_cb.isChecked()
 
             total_received_units = as_qty((line['received_units'] or 0) + qty)

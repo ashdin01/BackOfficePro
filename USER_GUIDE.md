@@ -298,6 +298,16 @@ Use Stock Adjust to manually correct individual product stock levels outside of 
 
 ---
 
+## Unit Type (carton, tray, bin, bag, dec)
+
+What a pack is called, separate from what is inside it (**Unit**). Choose **Carton**, **Tray**, **Bin**, **Bag**, **Half-Dec (5)** or **Dec (10)** per supplier under Product Detail → Supplier details, with the pack size (e.g. Tray × 12 ea, Bin × 300 kg). Dec and Half-Dec fill in the size.
+
+- **New order lines** take the supplier's setting. In **Add Line** you can change it for that order, and type either the price per pack or the unit cost.
+- **On the order screen and PDF** the columns read Pack Qty, Unit, Unit Type (e.g. 20, kg, Bag). Order Qty is the number of packs and Price is per pack. A variable weight line shows no price or line total until it is weighed; an order made only of such lines shows its total as TBD.
+- **Receiving** a kg item asks for the actual weight once. The cost box starts at the product's current cost: check it against the order.
+
+---
+
 ## Warehouse Order (mobile)
 
 A warehouse-to-shop transfer order prepared on the phone. It is **not** a purchase order and nothing is stored in BackOfficePro.

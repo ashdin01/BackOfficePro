@@ -6,6 +6,7 @@ quantities, line totals, and GST are calculated for any PO type.
 POHistory._load_lines, ._export_csv, and ._export_pdf all call this once
 and iterate the result; none of them duplicate the calculation logic.
 """
+from utils.buy_unit import contents_unit, describe
 from utils.quantity import as_qty, pack_size
 import dataclasses
 import controllers.purchase_order_controller as po_ctrl
@@ -82,7 +83,8 @@ def compute_po_history_data(po_id: int, po=None) -> POHistoryData:
         pack_qty  = pack_size(line['pack_qty'])
         pack_unit = (product['pack_unit'] or 'EA') if product else 'EA'
         tax_rate  = float(product['tax_rate']) if product and product['tax_rate'] else 0.0
-        pack_str  = f"{pack_qty} × {pack_unit}" if pack_qty > 1 else pack_unit
+        pack_str  = describe(line['buy_unit'], pack_qty,
+                             contents_unit(pack_unit, product['unit'] if product else None))
 
         cost         = float(line['actual_cost'] or line['unit_cost'] or 0)
         recv_raw     = int(line['received_qty'] or 0)

@@ -227,10 +227,11 @@ def _validate_po_line_qty_cost(ordered_qty, unit_cost):
     positive_number(unit_cost, "Unit cost")
 
 
-def add_po_line(po_id, barcode, description, ordered_qty, unit_cost=0, notes='', pack_qty=1) -> None:
+def add_po_line(po_id, barcode, description, ordered_qty, unit_cost=0, notes='', pack_qty=1,
+                buy_unit=None) -> None:
     _validate_po_line_qty_cost(ordered_qty, unit_cost)
     lines_model.add(po_id, barcode, description, ordered_qty,
-                    unit_cost=unit_cost, notes=notes, pack_qty=pack_qty)
+                    unit_cost=unit_cost, notes=notes, pack_qty=pack_qty, buy_unit=buy_unit)
 
 
 def update_po_line(line_id, ordered_qty, unit_cost, notes) -> None:

@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS product_suppliers (
     supplier_sku TEXT    DEFAULT '',
     pack_qty     INTEGER DEFAULT 1,
     pack_unit    TEXT    DEFAULT 'EA',
+    buy_unit     TEXT    NOT NULL DEFAULT 'Carton',
     UNIQUE(barcode, supplier_id)
 );
 
@@ -215,6 +216,7 @@ CREATE TABLE IF NOT EXISTS po_lines (
     counted_units   INTEGER DEFAULT NULL,
     counted_use_by  DATE    DEFAULT NULL,
     received_units  INTEGER NOT NULL DEFAULT 0,
+    buy_unit        TEXT    NOT NULL DEFAULT 'Carton',
     FOREIGN KEY (po_id)   REFERENCES purchase_orders(id) ON DELETE CASCADE,
     FOREIGN KEY (barcode) REFERENCES products(barcode)   ON DELETE RESTRICT
 );
@@ -574,7 +576,8 @@ CREATE TABLE IF NOT EXISTS market_invoice_lines (
     unit_cost    REAL    NOT NULL,
     old_cost     REAL,
     old_sell     REAL,
-    new_sell     REAL                       -- NULL: sell price left alone
+    new_sell     REAL,                      -- NULL: sell price left alone
+    buy_unit     TEXT    NOT NULL DEFAULT 'Carton'
 );
 
 CREATE TABLE IF NOT EXISTS pos_sales (

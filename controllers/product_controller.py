@@ -167,6 +167,7 @@ def get_product_suppliers(barcode, fallback_supplier_id=None,
              'supplier_sku':  r['supplier_sku'] or '',
              'pack_qty':      pack_size(r['pack_qty']),
              'pack_unit':     r['pack_unit'] or 'EA',
+             'buy_unit':      r['buy_unit'],
              'last_cost':     last_cost.get(r['supplier_id'])}
             for r in rows
         ]
@@ -176,7 +177,7 @@ def get_product_suppliers(barcode, fallback_supplier_id=None,
         name = sup['name'] if sup else '-- None --'
         return [{'supplier_id': fallback_supplier_id, 'supplier_name': name, 'is_default': True,
                  'supplier_sku': fallback_sku, 'pack_qty': fallback_pack_qty,
-                 'pack_unit': fallback_pack_unit,
+                 'pack_unit': fallback_pack_unit, 'buy_unit': 'Carton',
                  'last_cost': last_cost.get(fallback_supplier_id)}]
     return []
 

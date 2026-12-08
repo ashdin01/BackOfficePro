@@ -944,6 +944,14 @@ def migrate_v86(conn):
     conn.commit()
 
 
+def migrate_v87(conn):
+    """buy_unit (Carton, Tray, Bin, Bag, Half-Dec, Dec): what a supplier's pack is
+    called, kept per supplier link and copied onto each order line."""
+    for table in ("product_suppliers", "po_lines", "market_invoice_lines"):
+        _add_column(conn, f"ALTER TABLE {table} ADD COLUMN buy_unit TEXT NOT NULL DEFAULT 'Carton'")
+    conn.commit()
+
+
 _MIGRATIONS: dict[int, tuple] = {
     55: (migrate_v55, "no_negative_soh flag on departments (FRESH on); db_meta dedupe"),
     56: (migrate_v56, "online_available flag on products for shop.littleredapple.com.au"),
@@ -977,4 +985,5 @@ _MIGRATIONS: dict[int, tuple] = {
     84: (migrate_v84, "trades_at_market on suppliers, vendor_name on purchase_orders, CASH supplier"),
     85: (migrate_v85, "market_invoices and market_invoice_lines for phone invoice entry"),
     86: (migrate_v86, "held_open on purchase_orders: received market orders stay active until closed"),
+    87: (migrate_v87, "buy_unit on product_suppliers, po_lines and market_invoice_lines"),
 }

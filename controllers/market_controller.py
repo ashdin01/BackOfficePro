@@ -7,7 +7,8 @@ import models.market_invoice as market_model
 import models.purchase_order as po_model
 import models.supplier as supplier_model
 import controllers.settings_controller as settings_ctrl
-from config.constants import CASH_SUPPLIER_CODE, PO_CHARGE_TYPE_OTHER
+from config.constants import CASH_SUPPLIER_CODE, DEFAULT_BUY_UNIT, PO_CHARGE_TYPE_OTHER
+from utils.buy_unit import fixed_size, normalise
 from utils.calculations import round_half_up
 
 DuplicateInvoice = market_model.DuplicateInvoice
@@ -40,6 +41,7 @@ def get_reference_data() -> dict:
             'tax_rate':    p['tax_rate'] or 0,
             'market':      bool(p['order_prep_include']),
             'carton_sku':  p['carton_sku'] or '',
+            'buy_unit':    p['last_buy_unit'] or p['default_buy_unit'] or DEFAULT_BUY_UNIT,
             'carton_size': p['last_size'] or (p['pack_qty'] if (p['pack_qty'] or 1) != 1 else 0),
         } for p in data['products']],
     }
@@ -101,7 +103,9 @@ def record_invoice(payload: dict) -> dict:
         if product and raw.get('basis') not in (None, basis):
             raise ValueError(f"{name} is stocked by {basis}; refresh the product list")
         cartons = _number(raw.get('cartons'), f"{name}: cartons")
-        size = _number(raw.get('carton_size'), f"{name}: carton size")
+        buy_unit = normalise(raw['buy_unit']) if raw.get('buy_unit') else None
+        size = (buy_unit and fixed_size(buy_unit)) or _number(
+            raw.get('carton_size'), f"{name}: pack size")
         price = _number(raw.get('carton_price'), f"{name}: carton price", allow_minimum=True)
         new_sell = raw.get('new_sell')
         if new_sell is not None:
@@ -111,7 +115,7 @@ def record_invoice(payload: dict) -> dict:
         tax = float(product['tax_rate'] or 0) if product else 0.0
         total += line_ex + round_half_up(line_ex * tax / 100)
         lines.append({'barcode': barcode, 'description': name, 'basis': basis,
-                      'cartons': cartons, 'carton_size': size, 'carton_price': price,
+                      'buy_unit': buy_unit, 'cartons': cartons, 'carton_size': size, 'carton_price': price,
                       'unit_cost': round(price / size, 4), 'new_sell': new_sell})
 
     charges = []

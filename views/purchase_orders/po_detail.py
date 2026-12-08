@@ -1,3 +1,4 @@
+from utils.buy_unit import contents_unit, count_text, normalise
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
     QTableWidget, QTableWidgetItem, QHeaderView, QMessageBox,
@@ -124,18 +125,21 @@ class PODetail(BaseView):
 
     def _build_line_table(self, layout):
         self.table = QTableWidget()
-        self.table.setColumnCount(10)
+        self.table.setColumnCount(12)
         self.table.setHorizontalHeaderLabels([
-            "Barcode", "Description", "Supplier Ctn Qty", "Supplier SKU", "On Hand", "Reorder Pt",
-            "Order Qty", "Unit Cost $ (ex. GST)", "Line Total $ (ex. GST)",
-            "Sales: Last Week",
+            "Barcode", "Description", "Pack Qty", "Supplier SKU", "On Hand", "Reorder Pt",
+            "Order Qty", "Price $ (ex. GST)", "Line Total $ (ex. GST)",
+            "Sales: Last Week", "Unit", "Unit Type",
         ])
         hdr = self.table.horizontalHeader()
         hdr.setMinimumSectionSize(60)
-        for _ci in range(10):
+        for _ci in range(12):
             hdr.setSectionResizeMode(_ci, QHeaderView.ResizeMode.Interactive)
         # Description (col 1) absorbs leftover space; Supplier cols (2, 3) are next priority
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        # Columns 10 and 11 are shown straight after Pack Qty.
+        hdr.moveSection(10, 3)
+        hdr.moveSection(11, 4)
         # Fit all non-stretch headers once the widget has rendered and fonts are resolved
         QTimer.singleShot(0, self._fit_header_widths)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -494,7 +498,7 @@ class PODetail(BaseView):
         note_item.setFlags(note_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         font = note_item.font(); font.setItalic(True); note_item.setFont(font)
         self.table.setItem(r, 1, note_item)
-        for col in [0, 2, 3, 4, 5, 6, 7, 8, 9]:
+        for col in [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]:
             blank = QTableWidgetItem('')
             blank.setBackground(note_bg)
             blank.setFlags(blank.flags() & ~Qt.ItemFlag.ItemIsEditable)
@@ -512,6 +516,7 @@ class PODetail(BaseView):
             pack_qty  = pack_size(product['pack_qty'] if product else 1)
             pack_unit = (product['pack_unit'] or 'EA') if product else 'EA'
         tax_rate  = float(product['tax_rate']) if product and product['tax_rate'] else 0.0
+        pack_unit = contents_unit(pack_unit, product['unit'] if product else None)
         pack_qty = line_pack_size(line['pack_qty'], pack_qty)
         self._line_pack_info.append((pack_qty, pack_unit))
         self._line_tax_rates.append(tax_rate)
@@ -524,10 +529,16 @@ class PODetail(BaseView):
         desc_item.setFlags(desc_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         self.table.setItem(r, 1, desc_item)
 
-        ctn_item = QTableWidgetItem(f"{pack_qty} × {pack_unit}")
+        buy_unit = normalise(line['buy_unit'])
+        ctn_item = QTableWidgetItem(str(pack_qty))
         ctn_item.setFlags(ctn_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         ctn_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         self.table.setItem(r, 2, ctn_item)
+        for col, text in ((10, pack_unit), (11, buy_unit)):
+            cell = QTableWidgetItem(text)
+            cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.table.setItem(r, col, cell)
 
         if override:
             sup_sku = override['supplier_sku'] or ''
@@ -549,20 +560,26 @@ class PODetail(BaseView):
         rp_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         self.table.setItem(r, 5, rp_item)
 
+        price = line['unit_cost']
         if self._unit_mode:
             stored_units  = int(line['ordered_qty'])
             total_units   = -stored_units if self._is_return else stored_units
             qty_item = QTableWidgetItem(str(total_units))
             qty_item.setToolTip(f"{total_units} unit(s)")
         else:
-            cartons     = int(line['ordered_qty'])
+            cartons     = as_qty(line['ordered_qty'])
             total_units = as_qty(cartons * pack_qty)
-            qty_item = QTableWidgetItem(str(total_units))
-            qty_item.setToolTip(f"{cartons} carton(s) × {pack_qty} {pack_unit} = {total_units} units total")
+            price       = line['unit_cost'] * pack_qty
+            qty_item = QTableWidgetItem(str(cartons))
+            qty_item.setToolTip(self._pack_tooltip(cartons, buy_unit, pack_qty, pack_unit))
         qty_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         self.table.setItem(r, 6, qty_item)
 
-        cost_item = QTableWidgetItem(f"{line['unit_cost']:.2f}")
+        # A variable weight line shows no price or total until it is weighed.
+        unweighed = bool(product and product['variable_weight']) and not float(line['received_weight'] or 0)
+        cost_item = QTableWidgetItem("" if unweighed else f"{price:.2f}")
+        cost_item.setData(Qt.ItemDataRole.UserRole, float(line['unit_cost']))
+        cost_item.setToolTip(f"${line['unit_cost']:.4f} per {contents_unit(pack_unit)}")
         cost_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         cost_item.setFlags(cost_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         self.table.setItem(r, 7, cost_item)
@@ -596,6 +613,21 @@ class PODetail(BaseView):
         sales_cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         sales_cell.setFlags(sales_cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
         self.table.setItem(r, 9, sales_cell)
+
+    @staticmethod
+    def _pack_tooltip(packs, buy_unit, pack_qty, pack_unit):
+        unit = contents_unit(pack_unit)
+        return (f"{count_text(packs, buy_unit)} × {pack_qty} {unit} = "
+                f"{as_qty(packs * pack_qty)} {unit}")
+
+    def _buy_unit_for(self, row):
+        line_id = self._line_ids[row]
+        return next((normalise(l['buy_unit']) for l in po_controller.get_po_lines(self.po_id)
+                     if l['id'] == line_id), normalise(None))
+
+    def _unit_cost(self, row):
+        """The exact cost per unit behind the (rounded) price shown."""
+        return self.table.item(row, 7).data(Qt.ItemDataRole.UserRole)
 
     def _fit_header_widths(self):
         """Expand any non-stretch column that is too narrow to show its header text."""
@@ -708,7 +740,7 @@ class PODetail(BaseView):
                     po_controller.update_po_line(
                         line_id,
                         ordered_qty=stored_units,
-                        unit_cost=float(self.table.item(row, 7).text().replace("$", "").strip()),
+                        unit_cost=self._unit_cost(row),
                         notes='',
                     )
                     if display_units != raw:
@@ -717,23 +749,26 @@ class PODetail(BaseView):
                         self.table.blockSignals(False)
                     item.setToolTip(f"{display_units} unit(s)")
                 else:
-                    total_units = max(0.001, float(item.text()))
-                    cartons = max(1, math.ceil(total_units / pack_qty - 1e-9))
-                    snapped_units = as_qty(cartons * pack_qty)
+                    cartons = max(1, math.ceil(float(item.text()) - 1e-9))
+                    buy_unit = self._buy_unit_for(row)
                     self.table.blockSignals(True)
-                    item.setText(str(snapped_units))
+                    item.setText(str(cartons))
+                    item.setToolTip(self._pack_tooltip(cartons, buy_unit, pack_qty, pack_unit))
                     self.table.blockSignals(False)
                     po_controller.update_po_line(
                         line_id,
                         ordered_qty=cartons,
-                        unit_cost=float(self.table.item(row, 7).text().replace("$", "").strip()),
+                        unit_cost=self._unit_cost(row),
                         notes=po_controller.carton_note(pack_qty, pack_unit, self.table.item(row, 0).text()),
                     )
-                    item.setToolTip(f"{cartons} carton(s) × {pack_qty} {pack_unit} = {snapped_units} units total")
                 self.rec_banner.setText("")
 
             elif col == 7:
                 cost = max(0.0, float(item.text().replace("$", "").strip()))
+                self.table.blockSignals(True)
+                item.setData(Qt.ItemDataRole.UserRole,
+                             cost if self._unit_mode else cost / pack_qty)
+                self.table.blockSignals(False)
                 display_qty = as_qty(self.table.item(row, 6).text())
                 if self._unit_mode:
                     stored_qty = abs(display_qty) if self._is_return else display_qty
@@ -744,11 +779,10 @@ class PODetail(BaseView):
                         notes=''
                     )
                 else:
-                    cartons = max(1, math.ceil(display_qty / pack_qty - 1e-9))
                     po_controller.update_po_line(
                         line_id,
-                        ordered_qty=cartons,
-                        unit_cost=cost,
+                        ordered_qty=max(1, math.ceil(float(display_qty) - 1e-9)),
+                        unit_cost=cost / pack_qty,       # the price column is per pack
                         notes=po_controller.carton_note(pack_qty, pack_unit, self.table.item(row, 0).text())
                     )
 
@@ -776,6 +810,7 @@ class PODetail(BaseView):
         subtotal = 0.0   # ex. GST
         gst_total = 0.0
         var_lines = 0
+        priced_lines = 0
         for r in range(self.table.rowCount()):
             if r >= len(self._line_ids) or self._line_ids[r] is None:
                 continue
@@ -788,6 +823,7 @@ class PODetail(BaseView):
                     continue
                 line_total_ex = float(lt_item.text().replace("$", "").replace(",", "").strip())
                 subtotal += line_total_ex
+                priced_lines += 1
                 tax_rate = 0.0
                 if r < len(self._line_tax_rates) and self._line_tax_rates[r] is not None:
                     tax_rate = float(self._line_tax_rates[r])
@@ -803,7 +839,11 @@ class PODetail(BaseView):
         self.subtotal_label.setText(f"Subtotal (ex GST): ${subtotal:.2f}")
         self.gst_label.setText(f"GST: ${gst:.2f}")
 
-        if var_lines:
+        if var_lines and not priced_lines:     # nothing can be totalled yet
+            self.subtotal_label.setText("Subtotal (ex GST): TBD")
+            self.gst_label.setText("GST: TBD")
+            self.total_label.setText("Order Total (inc. GST): TBD")
+        elif var_lines:
             self.total_label.setText(
                 f"Order Total (inc. GST): ${order_total:.2f}"
                 f"  +  {var_lines} variable weight line(s) invoiced at delivery"
@@ -887,7 +927,9 @@ class PODetail(BaseView):
                 continue
             try:
                 qty  = float(self.table.item(r, 6).text())
-                cost = float(self.table.item(r, 7).text().replace("$", "").strip())
+                if not self._unit_mode:
+                    qty *= self._line_pack_info[r][0]
+                cost = self._unit_cost(r)
                 tax_rate = float(self._line_tax_rates[r]) if r < len(self._line_tax_rates) else 0.0
                 line_ex  = qty * cost
                 total   += line_ex * (1 + tax_rate / 100)

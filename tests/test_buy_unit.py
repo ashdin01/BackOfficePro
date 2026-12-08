@@ -1,0 +1,149 @@
+"""What goods are bought as (Tray, Bin, Dec...), apart from what is inside."""
+import pytest
+
+import controllers.market_controller as market_ctrl
+import models.product_suppliers as ps_model
+import controllers.purchase_order_controller as po_ctrl
+from utils.buy_unit import count_text, describe, fixed_size, normalise, option_label
+
+
+@pytest.mark.parametrize("args, expected", [
+    (('Tray', 12, 'EA'), 'Tray (12 ea)'),
+    (('Bin', 300.0, 'KG'), 'Bin (300 kg)'),
+    (('Dec', 10, 'Bunch'), 'Dec (10 Bunch)'),
+    (('Carton', 1, 'EA'), 'ea'),
+    (('Carton', 6, 'ctn'), 'Carton (6 ea)'),
+    ((None, 13, 'kg'), 'Carton (13 kg)'),
+])
+def test_describe(args, expected):
+    assert describe(*args) == expected
+
+
+def test_names_and_sizes():
+    assert (count_text(1, 'Bin'), count_text(3, 'tray')) == ('1 Bin', '3 Trays')
+    assert (fixed_size('Dec'), fixed_size('Half-Dec'), fixed_size('Tray')) == (10, 5, None)
+    assert option_label('Half-Dec') == 'Half-Dec (5)'
+    assert normalise('nonsense') == 'Carton'
+
+
+def _link(barcode, supplier_id, buy_unit='Bin', pack=300):
+    ps_model.save_for_barcode(barcode, [{
+        'supplier_id': supplier_id, 'is_default': True, 'supplier_sku': '',
+        'pack_qty': pack, 'pack_unit': 'kg', 'buy_unit': buy_unit}])
+
+
+def test_order_line_copies_supplier_name_and_keeps_it(supplier_id, product_barcode):
+    _link(product_barcode, supplier_id)
+    po_id = po_ctrl.create_po(supplier_id)
+    po_ctrl.add_po_line(po_id, product_barcode, 'Pumpkin', 1, unit_cost=0.9, pack_qty=300)
+    _link(product_barcode, supplier_id, 'Bag', 20)
+    assert po_ctrl.get_po_lines(po_id)[0]['buy_unit'] == 'Bin'
+
+
+def test_add_line_dialog_prices_by_the_bin(qtbot, supplier_id, product_barcode):
+    from views.purchase_orders.add_line_dialog import AddLineDialog
+    _link(product_barcode, supplier_id)
+    po_id = po_ctrl.create_po(supplier_id)
+    dlg = AddLineDialog(po_id=po_id, supplier_id=supplier_id)
+    qtbot.addWidget(dlg)
+    dlg.barcode.setText(product_barcode)
+    dlg._lookup()
+    assert dlg.buy_unit.currentData() == 'Bin' and dlg.contains.value() == 300
+    dlg.pack_price.setValue(270)
+    assert dlg.unit_cost.value() == pytest.approx(0.9)
+    dlg.buy_unit.setCurrentIndex(dlg.buy_unit.findData('Dec'))
+    assert dlg.contains.value() == 10 and not dlg.contains.isEnabled()
+    dlg.buy_unit.setCurrentIndex(dlg.buy_unit.findData('Bin'))
+    dlg.contains.setValue(300)
+    dlg.qty.setValue(2)
+    dlg._add()
+    line = po_ctrl.get_po_lines(po_id)[0]
+    assert (line['buy_unit'], line['pack_qty'], line['ordered_qty']) == ('Bin', 300, 2)
+
+
+def test_order_screen_counts_packs_and_keeps_exact_cost(qtbot, supplier_id, product_barcode):
+    from views.purchase_orders.po_detail import PODetail
+    _link(product_barcode, supplier_id, 'Tray', 13)
+    po_id = po_ctrl.create_po(supplier_id)
+    po_ctrl.add_po_line(po_id, product_barcode, 'Berries', 2, unit_cost=3.2308, pack_qty=13)
+    view = PODetail(po_id=po_id)
+    qtbot.addWidget(view)
+    assert [view.table.item(0, c).text() for c in (2, 10, 11)] == ['13', 'kg', 'Tray']
+    hdr = view.table.horizontalHeader()
+    assert [hdr.visualIndex(c) for c in (2, 10, 11)] == [2, 3, 4]
+    assert view.table.item(0, 6).text() == '2'
+    assert view.table.item(0, 7).text() == '42.00'
+    view.table.item(0, 6).setText('3')
+    line = po_ctrl.get_po_lines(po_id)[0]
+    assert (line['ordered_qty'], line['unit_cost']) == (3, 3.2308)
+
+
+def test_kg_item_weight_is_asked_once(qtbot, db_conn, supplier_id, product_barcode):
+    from views.purchase_orders.po_receive import POReceive
+    db_conn.execute("UPDATE products SET unit='kg', variable_weight=1 WHERE barcode=?",
+                    (product_barcode,))
+    db_conn.commit()
+    po_id = po_ctrl.create_po(supplier_id)
+    po_ctrl.add_po_line(po_id, product_barcode, 'Pumpkin', 1, unit_cost=0.9, pack_qty=300,
+                        buy_unit='Bin')
+    po_ctrl.update_po_status(po_id, 'SENT')
+    view = POReceive(po_id=po_id)
+    qtbot.addWidget(view)
+    assert view.table.cellWidget(0, 6) is None
+    view._inputs[0][2].setValue(312.5)
+    view._inputs[0][3].setValue(0.9)       # cost box starts at the product's current cost
+    receipt = view._build_line_receipts()[0][0]
+    assert (receipt['qty_units'], receipt['new_received_weight']) == (312.5, 312.5)
+    assert view._inputs[0][5].text() == '$281.25'
+
+
+def test_supplier_dialog_dec_sets_the_size(qtbot):
+    from views.products.supplier_links_dialog import SupplierLinksDialog
+    rows = [{'supplier_id': 1, 'supplier_name': 'x', 'is_default': True, 'supplier_sku': '',
+             'pack_qty': 3, 'pack_unit': 'Bunch', 'buy_unit': 'Carton'}]
+    dlg = SupplierLinksDialog(rows, [], False)
+    qtbot.addWidget(dlg)
+    combo = dlg.table.cellWidget(0, 7)
+    combo.setCurrentIndex(combo.findData('Dec'))
+    assert (rows[0]['buy_unit'], rows[0]['pack_qty']) == ('Dec', 10)
+
+
+def test_phone_invoice_records_bought_as(db_conn, dept_id, supplier_id, product_barcode):
+    result = market_ctrl.record_invoice({
+        'client_ref': 'ref-buy-unit-1', 'supplier_id': supplier_id, 'invoice_number': '9',
+        'invoice_total': 13.2,
+        'lines': [{'barcode': product_barcode, 'cartons': 1, 'carton_size': 99,
+                   'carton_price': 12.0, 'buy_unit': 'Dec'}]})
+    po = po_ctrl.get_po_by_number(result['po_number'])
+    line = po_ctrl.get_po_lines(po['id'])[0]
+    assert (line['buy_unit'], line['pack_qty'], line['received_units']) == ('Dec', 10, 10)
+    data = market_ctrl.get_reference_data()
+    assert next(p for p in data['products'] if p['barcode'] == product_barcode)['buy_unit'] == 'Dec'
+
+
+@pytest.mark.parametrize("pack_unit, product_unit, expected", [
+    ('ctn', 'kg', 'kg'), ('EA', 'KG', 'kg'), ('ea', 'Bunch', 'Bunch'), ('ctn', 'ea', 'ea'),
+])
+def test_product_unit_wins_for_contents(pack_unit, product_unit, expected):
+    from utils.buy_unit import contents_unit
+    assert contents_unit(pack_unit, product_unit) == expected
+
+
+def test_pdf_leaves_variable_weight_total_blank(db_conn, supplier_id, product_barcode, tmp_path):
+    import shutil
+    import subprocess
+    from utils.po_pdf import generate_po_pdf
+    if not shutil.which('pdftotext'):
+        pytest.skip('pdftotext not installed')
+    db_conn.execute("UPDATE products SET unit='kg', variable_weight=1 WHERE barcode=?",
+                    (product_barcode,))
+    db_conn.commit()
+    po_id = po_ctrl.create_po(supplier_id)
+    po_ctrl.add_po_line(po_id, product_barcode, 'Pumpkin', 2, unit_cost=1.2, pack_qty=20,
+                        buy_unit='Bag')
+    out = str(tmp_path / 'po.pdf')
+    generate_po_pdf(po_id, out)
+    text = subprocess.run(['pdftotext', '-layout', out, '-'], capture_output=True, text=True).stdout
+    assert 'TBD' in text and 'Bag' in text and '$24.00' not in text
+    assert '$0.00' not in text
+    assert '$48.00' not in text

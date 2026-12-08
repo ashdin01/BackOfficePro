@@ -1,3 +1,4 @@
+from config.constants import UNITS
 from utils.quantity import pack_size
 from PyQt6.QtWidgets import (
     QWidget, QFrame,
@@ -677,12 +678,11 @@ class ProductEdit(KeyboardMixin, QWidget):
         self.lbl_supplier.setText(self._supplier_name())
 
     def _edit_unit(self):
-        units = ['ea', 'kg', 'l', 'pk', 'ctn', 'g', 'ml']
         # Match case-insensitively: existing products may still have an
         # upper-case value stored from before the choice list was
         # lower-cased, and the popup should still pre-select it correctly.
-        current = self._unit.lower() if self._unit.lower() in units else self._unit
-        val = choice_popup("Edit Unit", "Unit", units, current, self)
+        current = next((u for u in UNITS if u.lower() == self._unit.lower()), self._unit)
+        val = choice_popup("Edit Unit", "Unit", UNITS, current, self)
         if val is not None:
             self._unit = val
             self.lbl_unit.setText(val)

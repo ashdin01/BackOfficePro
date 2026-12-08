@@ -269,7 +269,7 @@ class POHistory(QWidget):
                     "Line Total ex. GST", "Line Total inc. GST",
                 ] if data.unit_mode else [
                     "Barcode", "Description", "Pack Size",
-                    "Ordered (cartons)", "Received (cartons)", "Received (units)", "Weight (kg)",
+                    "Ordered (packs)", "Received (packs)", "Received (units)", "Weight (kg)",
                     "Cost ex. GST", "Tax %", "Promo",
                     "Line Total ex. GST", "Line Total inc. GST",
                 ])

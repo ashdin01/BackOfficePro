@@ -310,7 +310,7 @@ def auto_populate_po_lines(po_id, supplier_id) -> str:
         )
         auto_added += 1
     if auto_added:
-        banner_parts.append(f"{auto_added} on-reorder item(s) at 1 carton")
+        banner_parts.append(f"{auto_added} on-reorder item(s) at 1 pack")
 
     if not banner_parts:
         return "✓ All stock levels are above reorder points for this supplier."
@@ -382,10 +382,12 @@ def lookup_product_for_po(barcode, po_id, supplier_id, unit_mode) -> dict | None
     if supplier_link:
         pack_qty     = pack_size(supplier_link['pack_qty'])
         pack_unit    = supplier_link['pack_unit'] or 'EA'
+        buy_unit     = supplier_link['buy_unit']
         supplier_sku = supplier_link['supplier_sku'] or ''
     else:
         pack_qty     = pack_size(product['pack_qty'])
         pack_unit    = product['pack_unit'] or 'EA'
+        buy_unit     = 'Carton'
         supplier_sku = product['supplier_sku'] or ''
     reorder_point = int(product['reorder_point'])
 
@@ -398,6 +400,8 @@ def lookup_product_for_po(barcode, po_id, supplier_id, unit_mode) -> dict | None
     return {
         'description':    product['description'],
         'cost_price':     product['cost_price'],
+        'buy_unit':       buy_unit,
+        'product_unit':   product['unit'],
         'on_hand':        on_hand,
         'reorder_point':  reorder_point,
         'pack_qty':       pack_qty,

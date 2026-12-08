@@ -2,6 +2,7 @@
 Credit/Return order close screen.
 Confirms quantities being returned, adjusts SOH down, sets status CLOSED.
 """
+from utils.buy_unit import describe
 from views.widgets.qty_spin import QtySpinBox
 from utils.quantity import as_qty, pack_size
 import math
@@ -146,7 +147,7 @@ class CreditClose(BaseView):
             desc_item.setData(Qt.ItemDataRole.UserRole, line['id'])
             self.table.setItem(r, 0, desc_item)
 
-            pack_str = f"{pack_qty}×EA" if pack_qty > 1 else "EA"
+            pack_str = describe(line['buy_unit'], pack_qty, 'ea')
             self.table.setItem(r, 1, QTableWidgetItem(pack_str))
 
             qty_spin = QtySpinBox()

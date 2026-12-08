@@ -123,11 +123,11 @@ class TestCartonSku:
 # ── Unit ─────────────────────────────────────────────────────────────────────
 
 class TestEditUnit:
-    def test_choice_list_is_lower_case(self, product_edit_view):
+    def test_choice_list(self, product_edit_view):
         with patch('views.products.product_edit.choice_popup', return_value=None) as mock_popup:
             product_edit_view._edit_unit()
         options = mock_popup.call_args[0][2]
-        assert options == ['ea', 'kg', 'l', 'pk', 'ctn', 'g', 'ml']
+        assert options == ['ea', 'kg', 'l', 'pk', 'ctn', 'g', 'ml', 'Bunch']
 
     def test_selecting_a_unit_stores_it_lower_case(self, product_edit_view):
         with patch('views.products.product_edit.choice_popup', return_value='kg'):

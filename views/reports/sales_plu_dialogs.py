@@ -125,7 +125,7 @@ class _AddProductDialog(QDialog):
         upc_lay.setContentsMargins(0,0,0,0); upc_lay.setSpacing(6)
         self.f_upc = QtySpinBox(); self.f_upc.setRange(0,9999); self.f_upc.setValue(1)
         self.f_unit_type = QComboBox()
-        for u in ["EA","KG","G","L","ML","PK","CTN","DOZ"]:
+        for u in ["EA","KG","G","L","ML","PK","CTN","DOZ","Bunch"]:
             self.f_unit_type.addItem(u)
         self.f_unit_type.setCurrentText(pf.get("unit","EA"))
         upc_lay.addWidget(self.f_upc); upc_lay.addWidget(QLabel("×"))

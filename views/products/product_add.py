@@ -1,3 +1,4 @@
+from config.constants import PACK_UNITS, UNITS
 from views.widgets.qty_spin import QtySpinBox
 from PyQt6.QtWidgets import (
     QWidget, QFormLayout, QLineEdit, QComboBox,
@@ -57,7 +58,7 @@ class ProductAdd(KeyboardMixin, QWidget):
         self.pack_qty.setToolTip("How many units arrive per carton/case")
 
         self.pack_unit = QComboBox()
-        self.pack_unit.addItems(['ea', 'kg', 'l', 'pk', 'ctn', 'g', 'ml'])
+        self.pack_unit.addItems(PACK_UNITS)
 
         pack_row = QHBoxLayout()
         pack_row.addWidget(self.pack_qty)
@@ -81,7 +82,7 @@ class ProductAdd(KeyboardMixin, QWidget):
             self.group.addItem(f"{g['dept_name']} › {g['name']}", g['id'])
 
         self.unit = QComboBox()
-        self.unit.addItems(['ea', 'kg', 'l', 'pk', 'ctn', 'g', 'ml'])
+        self.unit.addItems(UNITS)
 
         self.cost_price = QDoubleSpinBox()
         self.cost_price.setMaximum(99999)
