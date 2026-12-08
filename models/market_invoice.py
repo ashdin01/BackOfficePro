@@ -27,11 +27,12 @@ def get_reference_data() -> dict:
             ORDER BY name COLLATE NOCASE
         """, (CASH_SUPPLIER_CODE,)).fetchall()
         products = conn.execute("""
-            SELECT p.barcode, p.plu, p.description, p.unit, p.supplier_id, p.sell_price, p.cost_price,
+            SELECT p.barcode, p.plu, p.description, p.unit, p.supplier_id, g.name AS group_name, p.sell_price, p.cost_price,
                    p.tax_rate, p.order_prep_include, p.carton_sku, p.pack_qty,
                    last.carton_size AS last_size, last.carton_price AS last_price,
                    last.buy_unit AS last_buy_unit, def.buy_unit AS default_buy_unit
             FROM products p
+            LEFT JOIN product_groups g ON g.id = p.group_id
             LEFT JOIN product_suppliers def ON def.barcode = p.barcode AND def.is_default = 1
             LEFT JOIN (
                 SELECT barcode, carton_size, carton_price, buy_unit FROM market_invoice_lines

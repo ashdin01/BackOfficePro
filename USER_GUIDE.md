@@ -338,6 +338,8 @@ On the **Shopping list** tab, tap **Make shopping list** and set the number of c
 
 On the Shopping list tab tap **Send orders**. Items are split by their default supplier; you can move one for the day. Each supplier gets a **draft** purchase order to review and send on the PC. Items with no supplier, or a supplier ticked **Placeholder only**, stay as "buy at market". Sending again updates the drafts; anything already marked Sent is not ordered twice.
 
+Items are listed by product group (A–Z) and then by name; anything without a group comes last.
+
 The list shows what each item sold in the 7 days before today (kg for weighed items, otherwise a count), with the date range. Figures are as of the last time the phone reached the PC.
 
 When you pick a seller with an open order on an invoice, its lines are filled in. Remove what was not supplied and add anything else. **Finish invoice** receives that order and treats it as finished.

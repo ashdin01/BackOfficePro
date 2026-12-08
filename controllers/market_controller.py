@@ -58,6 +58,7 @@ def get_reference_data() -> dict:
             'sold_7d':     _sold(recent['products'], p['barcode'], unit_basis(p['unit'])),
             'plu':         p['plu'] or '',
             'description': p['description'],
+            'group':       p['group_name'] or '',
             'basis':       unit_basis(p['unit']),
             'sell_price':  p['sell_price'] or 0,
             'cost_price':  p['cost_price'] or 0,

@@ -164,3 +164,12 @@ def test_phone_gets_last_seven_days_of_sales(db_conn, setup, monkeypatch):
     assert sold['PUMP'] == pytest.approx(1.73)      # kg, not the number of weighings
     assert sold['CAPS'] == 26
     assert sold['BANA'] is None                     # no PLU mapped
+
+
+def test_phone_gets_product_group(db_conn, setup, dept_id):
+    gid = db_conn.execute("INSERT INTO product_groups (department_id, code, name) "
+                          "VALUES (?, 'APP', 'Apple')", (dept_id,)).lastrowid
+    db_conn.execute("UPDATE products SET group_id=? WHERE barcode='PUMP'", (gid,))
+    db_conn.commit()
+    groups = {p['barcode']: p['group'] for p in market_ctrl.get_reference_data()['products']}
+    assert (groups['PUMP'], groups['CAPS']) == ('Apple', '')
