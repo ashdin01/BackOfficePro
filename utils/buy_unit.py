@@ -1,7 +1,7 @@
 """What goods are bought as (a tray, a bin, a dec), as opposed to what is inside
 (12 each, 300 kg). Only the wording and, for dec measures, the size differ:
 stock and cost are always worked out from the contents."""
-from config.constants import BUY_UNITS, BUY_UNIT_FIXED_SIZE, DEFAULT_BUY_UNIT
+from config.constants import BUY_UNITS, BUY_UNIT_FIXED_SIZE, BUY_UNIT_PLURALS, DEFAULT_BUY_UNIT
 from utils.quantity import as_qty
 
 
@@ -22,7 +22,7 @@ def option_label(buy_unit) -> str:
 
 def plural(buy_unit, count) -> str:
     name = normalise(buy_unit)
-    return name if abs(float(count)) == 1 else name + "s"
+    return name if abs(float(count)) == 1 else BUY_UNIT_PLURALS.get(name, name + "s")
 
 
 def count_text(count, buy_unit) -> str:

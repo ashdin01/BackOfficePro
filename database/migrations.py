@@ -952,6 +952,17 @@ def migrate_v87(conn):
     conn.commit()
 
 
+def migrate_v88(conn):
+    """Afternoon market orders from the phone: draft orders it manages
+    (purchase_orders.market_order, po_lines.from_phone) and the supplier that is
+    only a placeholder for buying at the market, which gets no orders."""
+    _add_column(conn, "ALTER TABLE suppliers ADD COLUMN market_placeholder INTEGER NOT NULL DEFAULT 0")
+    _add_column(conn, "ALTER TABLE purchase_orders ADD COLUMN market_order INTEGER NOT NULL DEFAULT 0")
+    _add_column(conn, "ALTER TABLE po_lines ADD COLUMN from_phone INTEGER NOT NULL DEFAULT 0")
+    conn.execute("UPDATE suppliers SET market_placeholder=1 WHERE name LIKE '%Wholesale Market%'")
+    conn.commit()
+
+
 _MIGRATIONS: dict[int, tuple] = {
     55: (migrate_v55, "no_negative_soh flag on departments (FRESH on); db_meta dedupe"),
     56: (migrate_v56, "online_available flag on products for shop.littleredapple.com.au"),
@@ -986,4 +997,5 @@ _MIGRATIONS: dict[int, tuple] = {
     85: (migrate_v85, "market_invoices and market_invoice_lines for phone invoice entry"),
     86: (migrate_v86, "held_open on purchase_orders: received market orders stay active until closed"),
     87: (migrate_v87, "buy_unit on product_suppliers, po_lines and market_invoice_lines"),
+    88: (migrate_v88, "market_order, from_phone and market_placeholder for afternoon orders from the phone"),
 }

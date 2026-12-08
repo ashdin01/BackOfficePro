@@ -19,9 +19,11 @@ def pack_size(value):
     return size if size > 0 else 1
 
 
-def line_pack_size(line_pack, fallback):
+def line_pack_size(line_pack, fallback, buy_unit='Carton'):
     """Carton size for an order line. The size recorded on the line wins; 1 is
     also what older lines hold when none was recorded, so then use fallback
     (the product / supplier-link size)."""
     size = pack_size(line_pack)
-    return size if size != 1 else pack_size(fallback)
+    if size != 1 or (buy_unit or 'Carton') != 'Carton':
+        return size
+    return pack_size(fallback)

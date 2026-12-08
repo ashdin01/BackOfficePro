@@ -87,8 +87,10 @@ MOVE_TYPES = [
 # Units
 UNITS = ['ea', 'kg', 'l', 'pk', 'ctn', 'g', 'ml', 'Bunch']          # product unit of measure
 PACK_UNITS = UNITS                                                  # what is inside a pack
-BUY_UNITS = ['Carton', 'Tray', 'Bin', 'Bag', 'Half-Dec', 'Dec']     # what it is bought as
+BUY_UNITS = ['Carton', 'Box', 'Tray', 'Punnet', 'Bag', 'Bin', 'Bunch',        # unit type
+             'Half-Dec', 'Dec']
 BUY_UNIT_FIXED_SIZE = {'Half-Dec': 5, 'Dec': 10}
+BUY_UNIT_PLURALS = {'Box': 'Boxes', 'Bunch': 'Bunches'}
 DEFAULT_BUY_UNIT = 'Carton'
 
 # Gross profit thresholds (percentage)

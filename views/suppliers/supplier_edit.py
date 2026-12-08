@@ -67,9 +67,11 @@ class SupplierEdit(KeyboardMixin, QWidget):
         self.active  = QCheckBox("Active")
         self.active.setChecked(True)
         self.trades_at_market = QCheckBox("Sells at the wholesale market")
+        self.market_placeholder = QCheckBox("Placeholder only — never send it orders")
 
         details_form.addRow("Code *",         self.code)
         details_form.addRow("Market",         self.trades_at_market)
+        details_form.addRow("",               self.market_placeholder)
         details_form.addRow("Company Name *", self.name)
         details_form.addRow("ABN",            self.abn)
         details_form.addRow("Contact Name",   self.contact)
@@ -252,6 +254,7 @@ class SupplierEdit(KeyboardMixin, QWidget):
             self.active, self.rep_name, self.rep_phone,
             self.email_orders, self.email_admin, self.email_accounts, self.email_rep,
             self.online_order, self.online_order_note, self.trades_at_market,
+            self.market_placeholder,
             self.order_fortnightly, self.order_fortnightly_start,
             self.order_first_monday,
         ]
@@ -351,6 +354,8 @@ class SupplierEdit(KeyboardMixin, QWidget):
         self.email_rep.setText(s['email_rep'] if 'email_rep' in keys else '')
 
         self.trades_at_market.setChecked(bool(s['trades_at_market']) if 'trades_at_market' in keys else False)
+        self.market_placeholder.setChecked(
+            bool(s['market_placeholder']) if 'market_placeholder' in keys else False)
         # Orders recognise the cash supplier by its code, so it stays fixed.
         if s['code'] == CASH_SUPPLIER_CODE:
             self.code.setReadOnly(True)
@@ -473,6 +478,7 @@ class SupplierEdit(KeyboardMixin, QWidget):
                     email_accounts=email_accounts,
                     email_rep=email_rep,
                     trades_at_market=int(self.trades_at_market.isChecked()),
+                    market_placeholder=int(self.market_placeholder.isChecked()),
                     online_order=int(self.online_order.isChecked()),
                     online_order_note=self.online_order_note.toPlainText().strip(),
                     order_days=order_days,
@@ -501,6 +507,7 @@ class SupplierEdit(KeyboardMixin, QWidget):
                     email_accounts=email_accounts,
                     email_rep=email_rep,
                     trades_at_market=int(self.trades_at_market.isChecked()),
+                    market_placeholder=int(self.market_placeholder.isChecked()),
                     online_order=int(self.online_order.isChecked()),
                     online_order_note=self.online_order_note.toPlainText().strip(),
                     order_days=order_days,

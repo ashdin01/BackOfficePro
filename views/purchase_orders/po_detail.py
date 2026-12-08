@@ -517,7 +517,7 @@ class PODetail(BaseView):
             pack_unit = (product['pack_unit'] or 'EA') if product else 'EA'
         tax_rate  = float(product['tax_rate']) if product and product['tax_rate'] else 0.0
         pack_unit = contents_unit(pack_unit, product['unit'] if product else None)
-        pack_qty = line_pack_size(line['pack_qty'], pack_qty)
+        pack_qty = line_pack_size(line['pack_qty'], pack_qty, line['buy_unit'])
         self._line_pack_info.append((pack_qty, pack_unit))
         self._line_tax_rates.append(tax_rate)
 

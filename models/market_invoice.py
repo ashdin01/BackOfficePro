@@ -12,13 +12,22 @@ class DuplicateInvoice(ValueError):
 def get_reference_data() -> dict:
     """Everything the phone needs to enter invoices with no signal."""
     with db_conn() as conn:
-        sellers = conn.execute("""
+        open_orders = _open_orders(conn)
+        # Anyone with an order waiting can be picked on an invoice, ticked or not.
+        marks = ",".join("?" * len(open_orders)) or "NULL"
+        sellers = conn.execute(f"""
             SELECT id, code, name FROM suppliers
-            WHERE active = 1 AND (trades_at_market = 1 OR code = ?)
+            WHERE (active = 1 AND (trades_at_market = 1 OR code = ?)) OR id IN ({marks})
             ORDER BY (code = ?), name COLLATE NOCASE
-        """, (CASH_SUPPLIER_CODE, CASH_SUPPLIER_CODE)).fetchall()
+        """, (CASH_SUPPLIER_CODE, *[o['supplier_id'] for o in open_orders],
+              CASH_SUPPLIER_CODE)).fetchall()
+        order_suppliers = conn.execute("""
+            SELECT id, name FROM suppliers
+            WHERE active = 1 AND market_placeholder = 0 AND code <> ?
+            ORDER BY name COLLATE NOCASE
+        """, (CASH_SUPPLIER_CODE,)).fetchall()
         products = conn.execute("""
-            SELECT p.barcode, p.plu, p.description, p.unit, p.sell_price, p.cost_price,
+            SELECT p.barcode, p.plu, p.description, p.unit, p.supplier_id, p.sell_price, p.cost_price,
                    p.tax_rate, p.order_prep_include, p.carton_sku, p.pack_qty,
                    last.carton_size AS last_size, last.carton_price AS last_price,
                    last.buy_unit AS last_buy_unit, def.buy_unit AS default_buy_unit
@@ -31,7 +40,108 @@ def get_reference_data() -> dict:
             WHERE p.active = 1
             ORDER BY p.description COLLATE NOCASE
         """).fetchall()
-        return {'sellers': [dict(r) for r in sellers], 'products': [dict(r) for r in products]}
+        return {'sellers': [dict(r) for r in sellers], 'products': [dict(r) for r in products],
+                'order_suppliers': [dict(r) for r in order_suppliers], 'open_orders': open_orders}
+
+
+def _open_orders(conn) -> list:
+    """Draft and sent orders the phone can invoice against: ones it raised, and
+    any for a supplier who sells at the market."""
+    orders = [dict(r) for r in conn.execute("""
+        SELECT po.id, po.po_number, po.status, po.supplier_id, s.name AS supplier_name
+        FROM purchase_orders po JOIN suppliers s ON s.id = po.supplier_id
+        WHERE po.status IN ('DRAFT', 'SENT') AND po.po_type = 'PO'
+          AND (po.market_order = 1 OR s.trades_at_market = 1)
+          AND s.market_placeholder = 0 AND s.code <> ?
+        ORDER BY po.id
+    """, (CASH_SUPPLIER_CODE,)).fetchall()]
+    for order in orders:
+        order['lines'] = [dict(r) for r in conn.execute("""
+            SELECT barcode, description, ordered_qty, pack_qty, buy_unit FROM po_lines
+            WHERE po_id = ? AND is_note = 0 AND barcode IS NOT NULL
+            ORDER BY COALESCE(sort_order, id), id
+        """, (order['id'],)).fetchall()]
+    return orders
+
+
+def sync_draft_orders(wanted: dict) -> list:
+    """Make the phone's draft orders match its shopping list.
+
+    wanted is {supplier_id: {barcode: packs}}. Each supplier gets one draft. Packs
+    already on a sent (not yet invoiced) order are not ordered twice. Only lines
+    the phone put there are changed or removed: anything added on the PC stays.
+    Returns [{po_number, supplier_name, line_count}] for the drafts left open.
+    """
+    from database.audit_context import get_user
+    who = get_user()
+    with db_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        drafted = {r['supplier_id'] for r in conn.execute(
+            "SELECT supplier_id FROM purchase_orders WHERE market_order=1 AND status='DRAFT'")}
+        result = []
+        for supplier_id in sorted(set(wanted) | drafted):
+            summary = _sync_supplier(conn, supplier_id, wanted.get(supplier_id, {}), who)
+            if summary:
+                result.append(summary)
+        conn.commit()
+        return result
+
+
+def _sync_supplier(conn, supplier_id, items, who):
+    sent = {r['barcode']: r['packs'] for r in conn.execute("""
+        SELECT l.barcode, SUM(l.ordered_qty) AS packs
+        FROM po_lines l JOIN purchase_orders po ON po.id = l.po_id
+        WHERE po.supplier_id = ? AND po.market_order = 1 AND po.status = 'SENT'
+        GROUP BY l.barcode
+    """, (supplier_id,))}
+    extra = {bc: n - sent.get(bc, 0) for bc, n in items.items() if n - sent.get(bc, 0) > 0}
+
+    draft = conn.execute("""
+        SELECT id, po_number FROM purchase_orders
+        WHERE supplier_id = ? AND market_order = 1 AND status = 'DRAFT'
+        ORDER BY id DESC LIMIT 1
+    """, (supplier_id,)).fetchone()
+    if draft is None:
+        if not extra:
+            return None
+        number = po_model._next_po_number(conn)
+        draft_id = conn.execute("""
+            INSERT INTO purchase_orders
+                (po_number, supplier_id, status, po_type, notes, created_by, market_order)
+            VALUES (?, ?, 'DRAFT', 'PO', 'Market order from phone', ?, 1)
+        """, (number, supplier_id, who)).lastrowid
+    else:
+        draft_id, number = draft['id'], draft['po_number']
+
+    existing = {r['barcode']: r for r in conn.execute(
+        "SELECT id, barcode, from_phone FROM po_lines WHERE po_id=? AND is_note=0", (draft_id,))}
+    for barcode, row in existing.items():
+        if row['from_phone'] and barcode not in extra:
+            conn.execute("DELETE FROM po_lines WHERE id=?", (row['id'],))
+    for barcode, packs in extra.items():
+        if barcode in existing:
+            if existing[barcode]['from_phone']:
+                conn.execute("UPDATE po_lines SET ordered_qty=? WHERE id=?",
+                             (packs, existing[barcode]['id']))
+            continue
+        conn.execute("""
+            INSERT INTO po_lines
+                (po_id, barcode, description, ordered_qty, unit_cost, pack_qty, buy_unit, from_phone)
+            SELECT ?, p.barcode, p.description, ?, p.cost_price,
+                   COALESCE(NULLIF(ps.pack_qty, 0), p.pack_qty, 1),
+                   COALESCE(ps.buy_unit, 'Carton'), 1
+            FROM products p
+            LEFT JOIN product_suppliers ps ON ps.barcode = p.barcode AND ps.supplier_id = ?
+            WHERE p.barcode = ?
+        """, (draft_id, packs, supplier_id, barcode))
+
+    count = conn.execute(
+        "SELECT COUNT(*) FROM po_lines WHERE po_id=?", (draft_id,)).fetchone()[0]
+    if not count:
+        conn.execute("DELETE FROM purchase_orders WHERE id=?", (draft_id,))
+        return None
+    name = conn.execute("SELECT name FROM suppliers WHERE id=?", (supplier_id,)).fetchone()['name']
+    return {'po_number': number, 'supplier_name': name, 'line_count': count}
 
 
 def get_products(barcodes) -> dict:
@@ -92,18 +202,43 @@ def record(invoice: dict, lines: list, charges: list) -> dict:
                     f"Invoice {invoice['invoice_number']} from this seller is already "
                     f"on {clash['po_number']}")
 
-        po_number = po_model._next_po_number(conn)
         notes = "Entered on phone at the market"
         if invoice['mismatch_reason']:
             notes += (f"\nTotals differ: invoice ${invoice['invoice_total']:.2f}, entered "
                       f"${invoice['entered_total']:.2f} — {invoice['mismatch_reason']}")
-        po_id = conn.execute("""
-            INSERT INTO purchase_orders
-                (po_number, supplier_id, status, po_type, notes, created_by, vendor_name,
-                 supplier_invoice_number, sent_at)
-            VALUES (?, ?, ?, 'PO', ?, ?, ?, ?, CURRENT_TIMESTAMP)
-        """, (po_number, invoice['supplier_id'], PO_STATUS_SENT, notes, who,
-              invoice['vendor_name'], invoice['invoice_number'])).lastrowid
+
+        # The order this invoice answers. If it has since been cancelled or
+        # received on the PC, the invoice becomes an order of its own.
+        order = None
+        if invoice.get('po_id'):
+            order = conn.execute("""
+                SELECT id, po_number, notes FROM purchase_orders
+                WHERE id = ? AND supplier_id = ? AND po_type = 'PO'
+                  AND status IN ('DRAFT', 'SENT')
+            """, (invoice['po_id'], invoice['supplier_id'])).fetchone()
+
+        if order:
+            po_id, po_number = order['id'], order['po_number']
+            unmatched = {}
+            for r in conn.execute("SELECT id, barcode FROM po_lines WHERE po_id=? AND is_note=0",
+                                  (po_id,)):
+                unmatched.setdefault(r['barcode'], []).append(r['id'])
+            notes = "\n".join(n for n in (order['notes'], notes) if n)
+            conn.execute("""
+                UPDATE purchase_orders SET status=?, notes=?, supplier_invoice_number=?,
+                       vendor_name=?, sent_at=COALESCE(sent_at, CURRENT_TIMESTAMP)
+                WHERE id=?
+            """, (PO_STATUS_SENT, notes, invoice['invoice_number'], invoice['vendor_name'], po_id))
+        else:
+            unmatched = {}
+            po_number = po_model._next_po_number(conn)
+            po_id = conn.execute("""
+                INSERT INTO purchase_orders
+                    (po_number, supplier_id, status, po_type, notes, created_by, vendor_name,
+                     supplier_invoice_number, sent_at)
+                VALUES (?, ?, ?, 'PO', ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            """, (po_number, invoice['supplier_id'], PO_STATUS_SENT, notes, who,
+                  invoice['vendor_name'], invoice['invoice_number'])).lastrowid
 
         invoice_id = conn.execute("""
             INSERT INTO market_invoices
@@ -118,8 +253,16 @@ def record(invoice: dict, lines: list, charges: list) -> dict:
             (invoice['supplier_id'], CASH_SUPPLIER_CODE)).fetchone())
 
         for line in lines:
+            ordered = unmatched.get(line['barcode']) if line['barcode'] else None
             _record_line(conn, po_id, po_number, invoice_id, line,
-                         None if is_cash else invoice['supplier_id'], who, src)
+                         None if is_cash else invoice['supplier_id'], who, src,
+                         order_line_id=ordered.pop(0) if ordered else None)
+
+        # Ordered but not on the invoice: the order is finished, say so on the line.
+        for line_ids in unmatched.values():
+            for line_id in line_ids:
+                conn.execute("UPDATE po_lines SET notes=? WHERE id=?",
+                             ("NOT SUPPLIED: not on the invoice", line_id))
 
         for c in charges:
             conn.execute(
@@ -134,7 +277,8 @@ def record(invoice: dict, lines: list, charges: list) -> dict:
         return {'po_number': po_number, 'already_recorded': False}
 
 
-def _record_line(conn, po_id, po_number, invoice_id, line, link_supplier_id, who, src):
+def _record_line(conn, po_id, po_number, invoice_id, line, link_supplier_id, who, src,
+                 order_line_id=None):
     barcode = line['barcode']
     old = None
     if barcode:
@@ -167,12 +311,19 @@ def _record_line(conn, po_id, po_number, invoice_id, line, link_supplier_id, who
         return
 
     units = round(line['cartons'] * line['carton_size'], 3)
-    line_id = conn.execute("""
-        INSERT INTO po_lines
-            (po_id, barcode, description, ordered_qty, unit_cost, pack_qty, buy_unit)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, (po_id, barcode, line['description'], line['cartons'], line['unit_cost'],
-          line['carton_size'], line['buy_unit'] or 'Carton')).lastrowid
+    if order_line_id:
+        # What was supplied may differ from what was ordered (pack size, type).
+        conn.execute("""
+            UPDATE po_lines SET pack_qty=?, buy_unit=?, unit_cost=? WHERE id=?
+        """, (line['carton_size'], line['buy_unit'] or 'Carton', line['unit_cost'], order_line_id))
+        line_id = order_line_id
+    else:
+        line_id = conn.execute("""
+            INSERT INTO po_lines
+                (po_id, barcode, description, ordered_qty, unit_cost, pack_qty, buy_unit)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (po_id, barcode, line['description'], line['cartons'], line['unit_cost'],
+              line['carton_size'], line['buy_unit'] or 'Carton')).lastrowid
     po_model._receive_lines(conn, po_number, [{
         'line_id': line_id, 'barcode': barcode, 'new_received_qty': line['cartons'],
         # Weighed products are valued from the weight column.

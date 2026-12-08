@@ -65,7 +65,8 @@ def write_po_csv(po_id, output_path) -> None:
                 writer.writerow(['', f'NOTE: {line["description"]}', '', '', '', '', ''])
                 continue
             product   = product_model.get_by_barcode(line['barcode'])
-            pack_qty  = line_pack_size(line['pack_qty'], product['pack_qty'] if product else 1)
+            pack_qty  = line_pack_size(line['pack_qty'], product['pack_qty'] if product else 1,
+                                       line['buy_unit'])
             pack_unit = (product['pack_unit'] or 'EA') if product else 'EA'
             soh       = stock_model.get_by_barcode(line['barcode'])
             on_hand   = as_qty(soh['quantity']) if soh else 0

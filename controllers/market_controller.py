@@ -31,6 +31,14 @@ def get_reference_data() -> dict:
         'sellers': [{'id': s['id'], 'name': s['name'], 'is_cash': s['code'] == CASH_SUPPLIER_CODE}
                     for s in data['sellers']],
         'vendor_names': po_model.get_vendor_names(),
+        'order_suppliers': data['order_suppliers'],
+        'open_orders': [{
+            'po_id': o['id'], 'po_number': o['po_number'], 'status': o['status'],
+            'supplier_id': o['supplier_id'], 'supplier_name': o['supplier_name'],
+            'lines': [{'barcode': l['barcode'], 'description': l['description'],
+                       'packs': l['ordered_qty'], 'pack_size': l['pack_qty'],
+                       'buy_unit': l['buy_unit']} for l in o['lines']],
+        } for o in data['open_orders']],
         'products': [{
             'barcode':     p['barcode'],
             'plu':         p['plu'] or '',
@@ -41,6 +49,7 @@ def get_reference_data() -> dict:
             'tax_rate':    p['tax_rate'] or 0,
             'market':      bool(p['order_prep_include']),
             'carton_sku':  p['carton_sku'] or '',
+            'supplier_id': p['supplier_id'] or 0,
             'buy_unit':    p['last_buy_unit'] or p['default_buy_unit'] or DEFAULT_BUY_UNIT,
             'carton_size': p['last_size'] or (p['pack_qty'] if (p['pack_qty'] or 1) != 1 else 0),
         } for p in data['products']],
@@ -142,7 +151,37 @@ def record_invoice(payload: dict) -> dict:
         'client_ref': client_ref, 'supplier_id': supplier['id'], 'vendor_name': vendor_name,
         'invoice_number': invoice_number, 'invoice_total': invoice_total,
         'entered_total': entered_total, 'mismatch_reason': reason if differs else '',
+        'po_id': payload.get('po_id') if isinstance(payload.get('po_id'), int) else None,
     }, lines, charges)
+
+
+def send_orders(orders) -> list:
+    """Draft purchase orders from the phone's shopping list.
+
+    orders is [{supplier_id, lines: [{barcode, packs}]}]: the whole list each
+    time, so items taken off it come off the drafts too. Raises ValueError.
+    """
+    if not isinstance(orders, list) or len(orders) > MAX_LINES:
+        raise ValueError("'orders' must be a list")
+    wanted = {}
+    for order in orders:
+        if not isinstance(order, dict) or not isinstance(order.get('lines'), list):
+            raise ValueError("Bad order")
+        supplier = supplier_model.get_by_id(order.get('supplier_id'))
+        if not supplier or not supplier['active']:
+            raise ValueError("Unknown supplier")
+        if supplier['market_placeholder'] or supplier['code'] == CASH_SUPPLIER_CODE:
+            raise ValueError(f"{supplier['name']} does not take orders")
+        barcodes = {_text(l.get('barcode'), 64) for l in order['lines'] if isinstance(l, dict)}
+        products = market_model.get_products(barcodes)
+        for line in order['lines']:
+            barcode = _text(line.get('barcode') if isinstance(line, dict) else '', 64)
+            if barcode not in products:
+                raise ValueError(f"Unknown or inactive product: {barcode}")
+            packs = _number(line.get('packs'), f"{products[barcode]['description']}: quantity")
+            items = wanted.setdefault(supplier['id'], {})
+            items[barcode] = items.get(barcode, 0) + packs
+    return market_model.sync_draft_orders(wanted)
 
 
 def output_dir() -> str:

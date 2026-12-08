@@ -147,3 +147,21 @@ def test_pdf_leaves_variable_weight_total_blank(db_conn, supplier_id, product_ba
     assert 'TBD' in text and 'Bag' in text and '$24.00' not in text
     assert '$0.00' not in text
     assert '$48.00' not in text
+
+
+def test_added_unit_types():
+    assert (count_text(2, 'Box'), count_text(3, 'bunch'), count_text(2, 'Punnet')) == (
+        '2 Boxes', '3 Bunches', '2 Punnets')
+    assert normalise('kg') == 'Carton'        # kg is a unit, not a unit type
+
+
+def test_a_pack_of_one_is_kept(qtbot, db_conn, supplier_id, product_barcode):
+    from views.purchase_orders.po_detail import PODetail
+    db_conn.execute("UPDATE products SET pack_qty=20 WHERE barcode=?", (product_barcode,))
+    db_conn.commit()
+    po_id = po_ctrl.create_po(supplier_id)
+    po_ctrl.add_po_line(po_id, product_barcode, 'Herbs', 15, unit_cost=1.2, pack_qty=1,
+                        buy_unit='Bunch')
+    view = PODetail(po_id=po_id)
+    qtbot.addWidget(view)
+    assert [view.table.item(0, c).text() for c in (2, 11, 6)] == ['1', 'Bunch', '15']

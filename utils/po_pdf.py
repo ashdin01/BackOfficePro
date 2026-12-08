@@ -279,7 +279,7 @@ def generate_po_pdf(po_id: int, output_path: str) -> str:
         if tax_rate:
             line_rates.add(tax_rate)
 
-        pack_qty    = line_pack_size(line["pack_qty"], pack_qty)
+        pack_qty    = line_pack_size(line["pack_qty"], pack_qty, line["buy_unit"])
         total_units = as_qty(po_display_qty(_po_type, as_qty(line["ordered_qty"]), pack_qty))
         cartons     = as_qty(line["ordered_qty"])
 

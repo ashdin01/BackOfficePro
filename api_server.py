@@ -1127,6 +1127,21 @@ def post_market_invoice():
     return jsonify(result), 200 if result['already_recorded'] else 201
 
 
+@app.route("/api/v1/market/orders", methods=["POST"])
+def post_market_orders():
+    """Draft purchase orders from the shopping list. Body: {orders: [{supplier_id,
+    lines: [{barcode, packs}]}]}: the whole list, safe to resend."""
+    data = request.get_json(silent=True) or {}
+    try:
+        drafts = market_ctrl.send_orders(data.get("orders"))
+    except (ValueError, TypeError, AttributeError) as e:
+        return _err("BAD_REQUEST", str(e), 400)
+    except Exception:
+        logging.exception("Market orders failed")
+        return _err("SAVE_FAILED", "Could not create the draft orders", 500)
+    return jsonify({"drafts": drafts})
+
+
 @app.route("/api/v1/market/price-changes", methods=["POST"])
 def post_market_price_changes():
     """Write the PDF of changed sell prices for {client_refs: [...]} to the PC."""

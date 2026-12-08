@@ -56,7 +56,8 @@ CREATE TABLE IF NOT EXISTS suppliers (
     bank_account_name       TEXT    DEFAULT '',
     bank_bsb                TEXT    DEFAULT '',
     bank_account_number     TEXT    DEFAULT '',
-    trades_at_market        INTEGER NOT NULL DEFAULT 0
+    trades_at_market        INTEGER NOT NULL DEFAULT 0,
+    market_placeholder      INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS product_suppliers (
@@ -191,6 +192,7 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
     supplier_invoice_number TEXT DEFAULT '',
     vendor_name     TEXT    NOT NULL DEFAULT '',
     held_open       INTEGER NOT NULL DEFAULT 0,
+    market_order    INTEGER NOT NULL DEFAULT 0,
     FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE RESTRICT
 );
 
@@ -217,6 +219,7 @@ CREATE TABLE IF NOT EXISTS po_lines (
     counted_use_by  DATE    DEFAULT NULL,
     received_units  INTEGER NOT NULL DEFAULT 0,
     buy_unit        TEXT    NOT NULL DEFAULT 'Carton',
+    from_phone      INTEGER NOT NULL DEFAULT 0,
     FOREIGN KEY (po_id)   REFERENCES purchase_orders(id) ON DELETE CASCADE,
     FOREIGN KEY (barcode) REFERENCES products(barcode)   ON DELETE RESTRICT
 );

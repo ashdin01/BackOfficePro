@@ -300,7 +300,7 @@ Use Stock Adjust to manually correct individual product stock levels outside of 
 
 ## Unit Type (carton, tray, bin, bag, dec)
 
-What a pack is called, separate from what is inside it (**Unit**). Choose **Carton**, **Tray**, **Bin**, **Bag**, **Half-Dec (5)** or **Dec (10)** per supplier under Product Detail → Supplier details, with the pack size (e.g. Tray × 12 ea, Bin × 300 kg). Dec and Half-Dec fill in the size.
+What a pack is called, separate from what is inside it (**Unit**). Choose **Carton**, **Box**, **Tray**, **Punnet**, **Bag**, **Bin**, **Bunch**, **Half-Dec (5)** or **Dec (10)** per supplier under Product Detail → Supplier details, with the pack size (e.g. Tray × 12 ea, Bin × 300 kg). Dec and Half-Dec fill in the size.
 
 - **New order lines** take the supplier's setting. In **Add Line** you can change it for that order, and type either the price per pack or the unit cost.
 - **On the order screen and PDF** the columns read Pack Qty, Unit, Unit Type (e.g. 20, kg, Bag). Order Qty is the number of packs and Price is per pack. A variable weight line shows no price or line total until it is weighed; an order made only of such lines shows its total as TBD.
@@ -333,6 +333,12 @@ Enter wholesale market invoices on the phone. Stock, cost price and sell price u
 **In the shop: the shopping list**
 
 On the **Shopping list** tab, tap **Make shopping list** and set the number of cartons for each item. Every product ticked for Order Prep is offered; search finds any other. As invoices are finished, items move from *Still to buy* to *Bought*. Mark anything unavailable **Not buying**. **Confirm & send** names whatever is still unbought, then clears the list: nothing carries over.
+
+**The afternoon before: send orders**
+
+On the Shopping list tab tap **Send orders**. Items are split by their default supplier; you can move one for the day. Each supplier gets a **draft** purchase order to review and send on the PC. Items with no supplier, or a supplier ticked **Placeholder only**, stay as "buy at market". Sending again updates the drafts; anything already marked Sent is not ordered twice.
+
+When you pick a seller with an open order on an invoice, its lines are filled in. Remove what was not supplied and add anything else. **Finish invoice** receives that order and treats it as finished.
 
 **At the market**
 
