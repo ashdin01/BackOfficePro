@@ -70,7 +70,8 @@ class POList(BaseView):
         self.btn_open    = self._btn("📋 Open PO  [Ctrl+O]",    "#37474f", self._open)
         self.btn_receive = self._btn("📦 Receive PO  [Ctrl+R]", styles.CLR_SUCCESS_DARK, self._open_receive)
         self.btn_close_po = self._btn("✓ Close PO",             "#5d4037", self._close_po)
-        self.btn_close_po.setToolTip("Close a PARTIAL PO — marks remaining lines as not supplied")
+        self.btn_close_po.setToolTip(
+            "Archive a RECEIVED market order, or close a PARTIAL PO as not fully supplied")
         self.btn_cancel  = self._btn("✕ Cancel PO",             "#7f1d1d", self._cancel_po)
         self.btn_update_po = self._btn("✔ Update PO  [Ctrl+U]", "#5d4037", self._update_po)
         self.btn_update_po.setToolTip(
@@ -198,6 +199,7 @@ class POList(BaseView):
             'DRAFT':   '#888888',
             'SENT':    styles.CLR_BLUE,
             'PARTIAL': styles.CLR_ORANGE,
+            'RECEIVED': styles.CLR_SUCCESS_ALT,
         }
         type_colours = {
             'PO': styles.CLR_SUCCESS_ALT,
@@ -235,7 +237,8 @@ class POList(BaseView):
         status = self.archive_filter.currentData()
         supplier_search = self.archive_search.text().strip()
         if status:
-            rows = po_ctrl.get_all_pos(status=status, supplier_search=supplier_search)
+            rows = po_ctrl.get_all_pos(status=status, archived=True,
+                                       supplier_search=supplier_search)
         else:
             rows = po_ctrl.get_all_pos(archived=True, supplier_search=supplier_search)
         self._populate_table(self.archive_table, rows)
@@ -311,6 +314,11 @@ class POList(BaseView):
     def _open(self):
         po_id, status = self._get_selected()
         if po_id is None:
+            return
+        if status == 'RECEIVED':      # already received: read-only view
+            from views.purchase_orders.po_history import POHistory
+            self.detail_win = POHistory(po_id=po_id, on_close=self.load)
+            self.detail_win.show()
             return
         from views.purchase_orders.po_detail import PODetail
         self.detail_win = PODetail(po_id=po_id, on_save=self._load)
@@ -434,6 +442,9 @@ class POList(BaseView):
         if not po_id:
             QMessageBox.information(self, "Close PO", "Select a PO first.")
             return
+        if status == 'RECEIVED':
+            self._close_received(po_id)
+            return
         if status != 'PARTIAL':
             QMessageBox.warning(self, "Close PO",
                 "Only PARTIAL orders can be closed this way.\n"
@@ -514,6 +525,19 @@ class POList(BaseView):
             f"PO closed.\n{len(unreceived)} unreceived line(s) marked:\n\"{reason}\"")
         self.load()
 
+    def _close_received(self, po_id):
+        po = po_ctrl.get_po_by_id(po_id)
+        reply = QMessageBox.question(
+            self, "Close PO",
+            f"Close {po['po_number']} — {po['supplier_name']} and move it to the Archive?")
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            po_ctrl.close_held_po(po_id)
+        except ValueError as e:
+            QMessageBox.warning(self, "Close PO", str(e))
+        self.load()
+
     def _show_context_menu(self, pos):
         row = self.active_table.rowAt(pos.y())
         if row < 0:
@@ -530,7 +554,7 @@ class POList(BaseView):
             QMenu::separator {{ height:1px; background:{styles.CLR_BORDER}; margin:4px 8px; }}
         """)
 
-        act_open = QAction("📋  Open / Edit", self)
+        act_open = QAction("📋  View" if status == 'RECEIVED' else "📋  Open / Edit", self)
         act_open.triggered.connect(self._open)
         menu.addAction(act_open)
 
@@ -548,6 +572,11 @@ class POList(BaseView):
             act_close = QAction("✓  Close PO (not fully received)", self)
             act_close.triggered.connect(self._close_po)
             menu.addAction(act_close)
+
+        if status == 'RECEIVED':
+            act_done = QAction("✓  Close PO (move to Archive)", self)
+            act_done.triggered.connect(self._close_po)
+            menu.addAction(act_done)
 
         menu.addSeparator()
 

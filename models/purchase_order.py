@@ -62,20 +62,25 @@ def _next_po_number(conn):
 
 def get_all(status=None, archived=False, supplier_search=None):
     """
-    archived=False   → active POs (DRAFT, SENT, PARTIAL)
+    archived=False   → active POs (DRAFT, SENT, PARTIAL, and RECEIVED held open)
     archived=True    → archived POs (RECEIVED, CANCELLED, REVERSED, CLOSED)
-    status=x         → filter by specific status (takes precedence over archived)
+    status=x         → filter by specific status; with archived=True, only
+                       orders that are in the archive
     supplier_search  → case-insensitive substring match against supplier name
     """
+    held = "(po.status = 'RECEIVED' AND po.held_open = 1)"
     with db_conn() as conn:
         if status:
             where  = ["po.status = ?"]
             params = [status]
+            if archived:
+                where.append(f"NOT {held}")
         elif archived:
-            where  = ["po.status IN ('RECEIVED', 'CANCELLED', 'REVERSED', 'CLOSED')"]
+            where  = ["po.status IN ('RECEIVED', 'CANCELLED', 'REVERSED', 'CLOSED')",
+                      f"NOT {held}"]
             params = []
         else:
-            where  = ["po.status IN ('DRAFT', 'SENT', 'PARTIAL')"]
+            where  = [f"(po.status IN ('DRAFT', 'SENT', 'PARTIAL') OR {held})"]
             params = []
 
         if supplier_search:
@@ -283,6 +288,25 @@ def get_receivable():
             ORDER BY po.created_at DESC
         """).fetchall()
         return [dict(r) for r in rows]
+
+
+def close_held(po_id):
+    """Move a received order that was held open to the archive."""
+    from models.audit_log import record_changes
+    from database.audit_context import get_user
+    with db_conn() as conn:
+        row = conn.execute(
+            "SELECT po_number FROM purchase_orders"
+            " WHERE id=? AND status='RECEIVED' AND held_open=1", (po_id,)
+        ).fetchone()
+        if not row:
+            raise ValueError("Only a received order still on the Active tab can be closed")
+        conn.execute(
+            "UPDATE purchase_orders SET held_open=0, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+            (po_id,))
+        record_changes(conn, 'purchase_order', row['po_number'],
+                       {'held_open': 1}, {'held_open': 0}, get_user())
+        conn.commit()
 
 
 def close_force(po_id, unreceived_line_ids, reason):

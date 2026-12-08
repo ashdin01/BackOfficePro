@@ -170,7 +170,7 @@ Departments group products for reporting and organisation. Each department can b
 
 ### Active Orders Tab
 
-Shows all DRAFT, SENT, and PARTIAL purchase orders.
+Shows all DRAFT, SENT, and PARTIAL purchase orders, plus received market orders not yet closed.
 
 **Actions:**
 
@@ -320,15 +320,19 @@ Enter wholesale market invoices on the phone. Stock, cost price and sell price u
 2. Check that items bought by weight have the unit **kg**; everything else is counted in units.
 3. Open **Market Buying** on the phone at the shop, so it can save the product and seller list for use without signal.
 
+**In the shop: the shopping list**
+
+On the **Shopping list** tab, tap **Make shopping list** and set the number of cartons for each item. Every product ticked for Order Prep is offered; search finds any other. As invoices are finished, items move from *Still to buy* to *Bought*. Mark anything unavailable **Not buying**. **Confirm & send** names whatever is still unbought, then clears the list: nothing carries over.
+
 **At the market**
 
 1. **New invoice**: choose the seller, enter the invoice number and total.
-2. **Add item** for each line: cartons, carton size, carton price (ex GST). The cost, current price and mark-up are shown; change **New sell** or **Mark-up %** if needed.
+2. **Add item** for each line (your list is offered first): cartons, carton size, carton price (ex GST). The cost, current price and mark-up are shown; change **New sell** or **Mark-up %** if needed.
 3. Add crate deposits, delivery or rounding with **Add charge**.
 4. **Finish invoice** once the entered total matches. A mismatch needs a reason.
 5. After the last invoice, tap **Confirm & send**. A PDF of changed sell prices is saved to the **Downloads** folder of the PC running the API.
 
-Invoices wait on the phone until it can reach the PC, then send by themselves. Each appears as a received purchase order under the seller. An item that is not yet a product is listed as a note on the order; its stock and price are not added.
+Invoices wait on the phone until it can reach the PC, then send by themselves. Each appears as a purchase order under the seller, with status **Received**, on the **Active Orders** tab. Check it there, then use **Close PO** to move it to the Archive. An item that is not yet a product is listed as a note on the order; its stock and price are not added.
 
 ---
 

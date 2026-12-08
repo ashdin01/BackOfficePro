@@ -937,6 +937,13 @@ def migrate_v85(conn):
     conn.commit()
 
 
+def migrate_v86(conn):
+    """purchase_orders.held_open: a received order that stays on the Active tab
+    until closed by hand (market invoices from the phone)."""
+    _add_column(conn, "ALTER TABLE purchase_orders ADD COLUMN held_open INTEGER NOT NULL DEFAULT 0")
+    conn.commit()
+
+
 _MIGRATIONS: dict[int, tuple] = {
     55: (migrate_v55, "no_negative_soh flag on departments (FRESH on); db_meta dedupe"),
     56: (migrate_v56, "online_available flag on products for shop.littleredapple.com.au"),
@@ -969,4 +976,5 @@ _MIGRATIONS: dict[int, tuple] = {
     83: (migrate_v83, "sold_at + item_count on pos_sales for the RetailPOSPro hourly report"),
     84: (migrate_v84, "trades_at_market on suppliers, vendor_name on purchase_orders, CASH supplier"),
     85: (migrate_v85, "market_invoices and market_invoice_lines for phone invoice entry"),
+    86: (migrate_v86, "held_open on purchase_orders: received market orders stay active until closed"),
 }

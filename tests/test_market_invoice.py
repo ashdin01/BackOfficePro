@@ -161,3 +161,44 @@ def test_api_round_trip(db_conn, setup):
     assert dup.status_code == 409
     assert client.post('/api/v1/market/invoices', json={}, headers=key).status_code == 400
     assert client.post('/api/v1/market/invoices', json=invoice).status_code == 401
+
+
+def _ids(**kwargs):
+    return [r['id'] for r in po_ctrl.get_all_pos(**kwargs)]
+
+
+def test_market_order_stays_active_until_closed(setup):
+    result = market_ctrl.record_invoice(_invoice(setup))
+    po_id = po_ctrl.get_po_by_number(result['po_number'])['id']
+    assert po_id in _ids()
+    assert po_id not in _ids(archived=True)
+    assert po_id not in _ids(status='RECEIVED', archived=True)
+
+    po_ctrl.close_held_po(po_id)
+    assert po_id not in _ids()
+    assert po_id in _ids(archived=True) and po_id in _ids(status='RECEIVED', archived=True)
+    assert po_ctrl.get_po_by_id(po_id)['status'] == 'RECEIVED'
+    with pytest.raises(ValueError):
+        po_ctrl.close_held_po(po_id)
+
+
+def test_reversed_then_cancelled_market_order_is_archived(setup):
+    result = market_ctrl.record_invoice(_invoice(setup))
+    po_id = po_ctrl.get_po_by_number(result['po_number'])['id']
+    po_ctrl.reverse_po(po_id)
+    assert po_id in _ids()
+    po_ctrl.cancel_po(po_id)
+    assert po_id not in _ids() and po_id in _ids(archived=True)
+
+
+def test_po_list_closes_a_received_market_order(qtbot, setup, monkeypatch):
+    from PyQt6.QtWidgets import QMessageBox
+    from views.purchase_orders.po_list import POList
+    market_ctrl.record_invoice(_invoice(setup))
+    view = POList()
+    qtbot.addWidget(view)
+    assert view.active_table.item(0, 3).text() == 'RECEIVED'
+    view.active_table.selectRow(0)
+    monkeypatch.setattr(QMessageBox, 'question', lambda *a, **k: QMessageBox.StandardButton.Yes)
+    view._close_po()
+    assert view.active_table.rowCount() == 0

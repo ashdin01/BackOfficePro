@@ -189,6 +189,7 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
     updated_at      DATETIME,
     supplier_invoice_number TEXT DEFAULT '',
     vendor_name     TEXT    NOT NULL DEFAULT '',
+    held_open       INTEGER NOT NULL DEFAULT 0,
     FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE RESTRICT
 );
 

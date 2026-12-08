@@ -78,6 +78,10 @@ def receive_po_atomic(po_id, po_number, line_receipts, final_status,
                             charges=charges)
 
 
+def close_held_po(po_id) -> None:
+    po_model.close_held(po_id)
+
+
 def get_all_pos(status=None, archived=False, supplier_search=None) -> list[dict]:
     return po_model.get_all(status=status, archived=archived, supplier_search=supplier_search)
 

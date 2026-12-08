@@ -126,7 +126,7 @@ def record(invoice: dict, lines: list, charges: list) -> dict:
                 (po_id, c['charge_type'], c['description'], c['tax_rate'], c['amount_inc_tax']))
 
         conn.execute(
-            "UPDATE purchase_orders SET status=?, received_at=CURRENT_TIMESTAMP,"
+            "UPDATE purchase_orders SET status=?, held_open=1, received_at=CURRENT_TIMESTAMP,"
             " updated_at=CURRENT_TIMESTAMP WHERE id=?", (PO_STATUS_RECEIVED, po_id))
         conn.commit()
         return {'po_number': po_number, 'already_recorded': False}
