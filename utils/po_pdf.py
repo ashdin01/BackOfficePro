@@ -230,8 +230,8 @@ def generate_po_pdf(po_id: int, output_path: str) -> str:
         story.append(Spacer(1, 6))
 
     # ── Line items table ──────────────────────────────────────────────────────
-    col_widths = [W*0.03, W*0.12, W*0.11, W*0.25, W*0.10,
-                  W*0.08, W*0.06, W*0.07, W*0.08, W*0.10]
+    col_widths = [W*0.03, W*0.12, W*0.11, W*0.27, W*0.10,
+                  W*0.12, W*0.07, W*0.08, W*0.10]
 
     tbl_data = [[
         Paragraph("#",            st["hdr_plain"]),
@@ -239,8 +239,7 @@ def generate_po_pdf(po_id: int, output_path: str) -> str:
         Paragraph("Barcode",      st["hdr_plain"]),
         Paragraph("Description",  st["hdr_plain"]),
         Paragraph("Unit of<br/>Manufacture", st["hdr_plain"]),
-        Paragraph("Unit<br/>Type", st["hdr_plain"]),
-        Paragraph("Order<br/>Qty", st["hdr_ctr"]),
+        Paragraph("Order Qty",    st["hdr"]),
         Paragraph("Total Units",  st["hdr_right"]),
         Paragraph("Price<br/>(ex GST)", st["hdr_plain_right"]),
         Paragraph("Line Total",   st["hdr_plain_right"]),
@@ -324,8 +323,7 @@ def generate_po_pdf(po_id: int, output_path: str) -> str:
             Paragraph(str(line["barcode"]), st["body"]),
             Paragraph(line["description"],  st["body"]),
             Paragraph(f"{pack_qty} x {pack_unit}" if pack_qty > 1 else pack_unit, st["body"]),
-            Paragraph(shown(buy_unit), st["body"]),
-            Paragraph(str(cartons),   st["ctr"]),
+            Paragraph(f"{cartons} {shown(buy_unit)}".strip(), st["body"]),
             Paragraph("" if is_vw else str(total_units), st["right"]),
             Paragraph(cost_str,       st["right"]),
             Paragraph(total_str,      st["right"]),

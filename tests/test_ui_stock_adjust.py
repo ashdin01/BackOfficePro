@@ -23,7 +23,11 @@ def stock_adjust_view(qtbot, test_db, product_barcode):
     qtbot.addWidget(widget)
     widget.show()
     QApplication.processEvents()
-    return widget
+    yield widget
+    # Stop pending search/poll timers before test_db is torn down, or a
+    # debounced search fires during a later test against a dropped DB.
+    widget._timer.stop()
+    widget._poll_timer.stop()
 
 
 def _select_product(widget, barcode, description="Test Product"):
