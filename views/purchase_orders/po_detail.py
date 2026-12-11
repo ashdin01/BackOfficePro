@@ -583,7 +583,7 @@ class PODetail(BaseView):
             cartons     = as_qty(line['ordered_qty'])
             total_units = as_qty(cartons * pack_qty)
             price       = line['unit_cost'] * pack_qty
-            qty_item = QTableWidgetItem(str(cartons))
+            qty_item = QTableWidgetItem(str(total_units))
             qty_item.setToolTip(self._pack_tooltip(cartons, buy_unit, pack_qty, pack_unit))
         qty_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         self.table.setItem(r, 6, qty_item)
@@ -632,6 +632,11 @@ class PODetail(BaseView):
         unit = contents_unit(pack_unit)
         return (f"{count_text(packs, buy_unit)} × {pack_qty} {unit} = "
                 f"{as_qty(packs * pack_qty)} {unit}")
+
+    @staticmethod
+    def _cartons_for(units, pack_qty):
+        """Whole cartons (packs) needed to cover a unit quantity, at least 1."""
+        return max(1, math.ceil(float(units) / pack_qty - 1e-9))
 
     def _buy_unit_for(self, row):
         line_id = self._line_ids[row]
@@ -778,10 +783,11 @@ class PODetail(BaseView):
                         self.table.blockSignals(False)
                     item.setToolTip(f"{display_units} unit(s)")
                 else:
-                    cartons = max(1, math.ceil(float(item.text()) - 1e-9))
+                    # Typed in units; rounded up to whole cartons (packs).
+                    cartons = self._cartons_for(item.text(), pack_qty)
                     buy_unit = self._buy_unit_for(row)
                     self.table.blockSignals(True)
-                    item.setText(str(cartons))
+                    item.setText(str(as_qty(cartons * pack_qty)))
                     item.setToolTip(self._pack_tooltip(cartons, buy_unit, pack_qty, pack_unit))
                     self.table.blockSignals(False)
                     po_controller.update_po_line(
@@ -810,15 +816,14 @@ class PODetail(BaseView):
                 else:
                     po_controller.update_po_line(
                         line_id,
-                        ordered_qty=max(1, math.ceil(float(display_qty) - 1e-9)),
+                        ordered_qty=self._cartons_for(display_qty, pack_qty),
                         unit_cost=cost / pack_qty,       # the price column is per pack
                         notes=po_controller.carton_note(pack_qty, pack_unit, self.table.item(row, 0).text())
                     )
 
             try:
                 total_units_now = float(self.table.item(row, 6).text())
-                cost_now = float(self.table.item(row, 7).text().replace("$", "").strip())
-                line_total = total_units_now * cost_now
+                line_total = total_units_now * self._unit_cost(row)
                 lt_item = self.table.item(row, 8)
                 if lt_item and not lt_item.text().startswith("—"):
                     lt_str = fmt_money(line_total)
@@ -956,8 +961,6 @@ class PODetail(BaseView):
                 continue
             try:
                 qty  = float(self.table.item(r, 6).text())
-                if not self._unit_mode:
-                    qty *= self._line_pack_info[r][0]
                 cost = self._unit_cost(r)
                 tax_rate = float(self._line_tax_rates[r]) if r < len(self._line_tax_rates) else 0.0
                 line_ex  = qty * cost

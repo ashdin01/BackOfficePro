@@ -71,11 +71,13 @@ def test_order_screen_counts_packs_and_keeps_exact_cost(qtbot, supplier_id, prod
     assert [view.table.item(0, c).text() for c in (2, 10, 11)] == ['13', 'kg', 'Tray']
     hdr = view.table.horizontalHeader()
     assert [hdr.visualIndex(c) for c in (2, 10, 11)] == [2, 3, 4]
-    assert view.table.item(0, 6).text() == '2'
+    assert view.table.item(0, 6).text() == '26'          # Order Qty shows units
     assert view.table.item(0, 7).text() == '42.00'
-    view.table.item(0, 6).setText('3')
+    view.table.item(0, 6).setText('27')                    # rounds up to whole trays
+    assert view.table.item(0, 6).text() == '39'
     line = po_ctrl.get_po_lines(po_id)[0]
     assert (line['ordered_qty'], line['unit_cost']) == (3, 3.2308)
+    assert view.table.item(0, 8).text() == '$126.00'
 
 
 def test_kg_item_weight_is_asked_once(qtbot, db_conn, supplier_id, product_barcode):
@@ -209,4 +211,4 @@ def test_no_unit_type(qtbot, supplier_id, product_barcode):
     po_ctrl.add_po_line(po_id, product_barcode, 'Thing', 2, unit_cost=1, pack_qty=12)
     view = PODetail(po_id=po_id)
     qtbot.addWidget(view)
-    assert [view.table.item(0, c).text() for c in (2, 11, 6)] == ['12', '', '2']
+    assert [view.table.item(0, c).text() for c in (2, 11, 6)] == ['12', '', '24']
