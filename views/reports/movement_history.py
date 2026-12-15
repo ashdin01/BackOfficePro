@@ -23,6 +23,7 @@ class NumItem(QTableWidgetItem):
 
 
 import csv
+from utils.dates import local_timestamp
 
 
 class MovementHistoryReport(BaseView):
@@ -111,7 +112,7 @@ class MovementHistoryReport(BaseView):
             r = self.table.rowCount()
             self.table.insertRow(r)
 
-            self.table.setItem(r, 0, QTableWidgetItem(str(row['created_at'])[:16]))
+            self.table.setItem(r, 0, QTableWidgetItem(local_timestamp(row['created_at'])[:16]))
             self.table.setItem(r, 1, QTableWidgetItem(row['barcode']))
             self.table.setItem(r, 2, QTableWidgetItem(row['description'] or ''))
 
@@ -169,7 +170,7 @@ class MovementHistoryReport(BaseView):
                 w = csv.writer(f)
                 w.writerow(["Date/Time", "Barcode", "Description", "Type", "Qty", "Reference", "Notes"])
                 for row in rows:
-                    w.writerow([row['created_at'], row['barcode'], row['description'],
+                    w.writerow([local_timestamp(row['created_at']), row['barcode'], row['description'],
                                  row['movement_type'], row['quantity'], row['reference'], row['notes']])
         except OSError as e:
             show_error(self, "Could not export the movement history.", e, title="Export Failed")

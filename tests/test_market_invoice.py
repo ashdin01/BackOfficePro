@@ -172,14 +172,14 @@ def test_market_order_stays_active_until_closed(setup):
     po_id = po_ctrl.get_po_by_number(result['po_number'])['id']
     assert po_id in _ids()
     assert po_id not in _ids(archived=True)
-    assert po_id not in _ids(status='RECEIVED', archived=True)
+    assert po_id not in _ids(status='CLOSED', archived=True)
 
-    po_ctrl.close_held_po(po_id)
+    po_ctrl.close_po(po_id)
     assert po_id not in _ids()
-    assert po_id in _ids(archived=True) and po_id in _ids(status='RECEIVED', archived=True)
-    assert po_ctrl.get_po_by_id(po_id)['status'] == 'RECEIVED'
+    assert po_id in _ids(archived=True) and po_id in _ids(status='CLOSED', archived=True)
+    assert po_ctrl.get_po_by_id(po_id)['status'] == 'CLOSED'
     with pytest.raises(ValueError):
-        po_ctrl.close_held_po(po_id)
+        po_ctrl.close_po(po_id)
 
 
 def test_reversed_then_cancelled_market_order_is_archived(setup):
@@ -200,7 +200,7 @@ def test_po_list_closes_a_received_market_order(qtbot, setup, monkeypatch):
     assert view.active_table.item(0, 3).text() == 'RECEIVED'
     view.active_table.selectRow(0)
     monkeypatch.setattr(QMessageBox, 'question', lambda *a, **k: QMessageBox.StandardButton.Yes)
-    view._close_po()
+    view._update_po()
     assert view.active_table.rowCount() == 0
 
 

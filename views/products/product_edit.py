@@ -21,6 +21,7 @@ import controllers.product_controller as product_controller
 import controllers.department_controller as dept_ctrl
 import controllers.supplier_controller as supplier_ctrl
 from views.products.product_alias_dialog import AddAliasDialog
+from utils.dates import local_timestamp
 
 
 class ProductEdit(KeyboardMixin, QWidget):
@@ -824,7 +825,7 @@ class ProductEdit(KeyboardMixin, QWidget):
             self.alias_table.insertRow(r)
             self.alias_table.setItem(r, 0, QTableWidgetItem(a['alias_barcode']))
             self.alias_table.setItem(r, 1, QTableWidgetItem(a['description'] or ''))
-            self.alias_table.setItem(r, 2, QTableWidgetItem(str(a['created_at'])[:10]))
+            self.alias_table.setItem(r, 2, QTableWidgetItem(local_timestamp(a['created_at'])[:10]))
             self.alias_table.item(r, 0).setData(Qt.ItemDataRole.UserRole, a['id'])
 
     def _add_alias(self):

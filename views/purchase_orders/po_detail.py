@@ -984,6 +984,13 @@ class PODetail(BaseView):
                 self.on_save()
 
     def _cancel_po(self):
+        if po_controller.has_received_stock(self.po_id):
+            QMessageBox.information(
+                self, "Cannot Cancel",
+                "Stock has been received on this order, so it can't be cancelled.\n\n"
+                "Close it instead. To undo the receipt, close it and then "
+                "reverse it from the Archive.")
+            return
         reply = QMessageBox.question(
             self, "Confirm", "Cancel this PO? This cannot be undone.")
         if reply == QMessageBox.StandardButton.Yes:

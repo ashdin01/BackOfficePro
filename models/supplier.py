@@ -137,7 +137,7 @@ def get_order_due_today():
               AND id NOT IN (
                 SELECT DISTINCT supplier_id FROM purchase_orders
                 WHERE status IN ('DRAFT', 'SENT')
-                  AND DATE(COALESCE(updated_at, created_at)) >= DATE('now', '-1 day')
+                  AND DATE(COALESCE(updated_at, created_at), 'localtime') >= DATE('now', 'localtime', '-1 day')
               )
             ORDER BY name
         """, (today_code, is_first_monday)).fetchall()

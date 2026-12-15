@@ -78,19 +78,22 @@ class TestLoad:
         po_list_view.load()
         assert po_list_view.active_table.rowCount() == 1
 
-    def test_received_po_not_in_active_table(self, po_list_view, supplier_id):
-        _make_po(supplier_id, status='RECEIVED')
+    def test_received_stays_active_until_closed(self, po_list_view, supplier_id):
+        pid = _make_po(supplier_id, status='RECEIVED')
+        po_list_view.load()
+        assert po_list_view.active_table.rowCount() == 1
+        po_ctrl.close_po(pid)
         po_list_view.load()
         assert po_list_view.active_table.rowCount() == 0
 
-    def test_archive_tab_lists_received_and_cancelled(self, po_list_view, supplier_id):
-        _make_po(supplier_id, status='RECEIVED')
+    def test_archive_tab_lists_closed_and_cancelled(self, po_list_view, supplier_id):
+        _make_po(supplier_id, status='CLOSED')
         _make_po(supplier_id, status='CANCELLED')
         po_list_view._load_archive()
         assert po_list_view.archive_table.rowCount() == 2
 
     def test_archive_filter_narrows_to_status(self, po_list_view, supplier_id):
-        _make_po(supplier_id, status='RECEIVED')
+        _make_po(supplier_id, status='CLOSED')
         _make_po(supplier_id, status='CANCELLED')
         idx = po_list_view.archive_filter.findData('CANCELLED')
         po_list_view.archive_filter.setCurrentIndex(idx)
@@ -104,8 +107,8 @@ class TestLoad:
             "INSERT INTO suppliers (code, name) VALUES ('FORDS', 'Fords Dairy')"
         ).lastrowid
         db_conn.commit()
-        _make_po(supplier_id, status='RECEIVED')
-        _make_po(other_id, status='RECEIVED')
+        _make_po(supplier_id, status='CLOSED')
+        _make_po(other_id, status='CLOSED')
 
         po_list_view.archive_search.setText('fords')
         po_list_view._load_archive()
@@ -120,7 +123,7 @@ class TestLoad:
             "INSERT INTO suppliers (code, name) VALUES ('FORDS', 'Fords Dairy')"
         ).lastrowid
         db_conn.commit()
-        _make_po(supplier_id, status='RECEIVED')
+        _make_po(supplier_id, status='CLOSED')
         _make_po(other_id, status='CANCELLED')
 
         idx = po_list_view.archive_filter.findData('CANCELLED')
@@ -132,7 +135,7 @@ class TestLoad:
         assert po_list_view.archive_table.item(0, 2).text() == 'Fords Dairy'
 
     def test_archive_search_no_match_returns_empty(self, po_list_view, supplier_id):
-        _make_po(supplier_id, status='RECEIVED')
+        _make_po(supplier_id, status='CLOSED')
         po_list_view.archive_search.setText('nonexistent supplier xyz')
         po_list_view._load_archive()
         assert po_list_view.archive_table.rowCount() == 0
@@ -247,7 +250,7 @@ class TestUpdatePo:
         po_list_view._update_po()
         mock_mb.information.assert_called_once()
 
-    def test_non_partial_po_blocked(self, po_list_view, supplier_id, monkeypatch):
+    def test_unreceived_po_blocked(self, po_list_view, supplier_id, monkeypatch):
         pid = _make_po(supplier_id, status='SENT')
         po_list_view.load()
         _select_row(po_list_view.active_table, pid)
@@ -265,48 +268,57 @@ class TestUpdatePo:
         mock_mb.warning.assert_called_once()
         assert po_ctrl.get_po_by_id(pid)['status'] == 'PARTIAL'
 
-    def test_confirmed_update_sets_received(
-        self, po_list_view, supplier_id, product_barcode, monkeypatch
-    ):
+    def _part_received(self, po_list_view, supplier_id, barcode):
         pid = _make_po(supplier_id, status='SENT')
-        po_ctrl.add_po_line(pid, product_barcode, 'Test Product', 10, unit_cost=2.00)
+        po_ctrl.add_po_line(pid, barcode, 'Test Product', 10, unit_cost=2.00)
         line = po_ctrl.get_po_lines(pid)[0]
         po_ctrl.receive_po_atomic(
             pid, po_ctrl.get_po_by_id(pid)['po_number'],
-            [{'line_id': line['id'], 'barcode': product_barcode, 'new_received_qty': 3,
+            [{'line_id': line['id'], 'barcode': barcode, 'new_received_qty': 3,
               'actual_cost': 2.00, 'unit_cost': 2.00, 'is_promo': False, 'qty_units': 3}],
             final_status='PARTIAL',
         )
         po_list_view.load()
         _select_row(po_list_view.active_table, pid)
-        mock_mb = _mock_qmessagebox(
-            monkeypatch, question_return=QMessageBox.StandardButton.Yes
-        )
+        return pid
+
+    def test_partial_closes_and_notes_the_shortfall(
+        self, po_list_view, supplier_id, product_barcode, monkeypatch
+    ):
+        pid = self._part_received(po_list_view, supplier_id, product_barcode)
+        monkeypatch.setattr(po_list_view, '_ask_not_supplied_reason',
+                            lambda po, lines: 'Short supply')
 
         po_list_view._update_po()
 
-        assert po_ctrl.get_po_by_id(pid)['status'] == 'RECEIVED'
-        mock_mb.information.assert_called_once()
+        assert po_ctrl.get_po_by_id(pid)['status'] == 'CLOSED'
+        assert po_ctrl.get_po_lines(pid)[0]['notes'] == 'NOT SUPPLIED: Short supply'
+        assert po_list_view.active_table.rowCount() == 0
 
-    def test_declined_confirmation_leaves_status_unchanged(
+    def test_dismissed_reason_prompt_changes_nothing(
         self, po_list_view, supplier_id, product_barcode, monkeypatch
     ):
-        pid = _make_po(supplier_id, status='SENT')
-        po_ctrl.add_po_line(pid, product_barcode, 'Test Product', 10, unit_cost=2.00)
-        line = po_ctrl.get_po_lines(pid)[0]
-        po_ctrl.receive_po_atomic(
-            pid, po_ctrl.get_po_by_id(pid)['po_number'],
-            [{'line_id': line['id'], 'barcode': product_barcode, 'new_received_qty': 3,
-              'actual_cost': 2.00, 'unit_cost': 2.00, 'is_promo': False, 'qty_units': 3}],
-            final_status='PARTIAL',
-        )
-        po_list_view.load()
-        _select_row(po_list_view.active_table, pid)
-        _mock_qmessagebox(monkeypatch, question_return=QMessageBox.StandardButton.No)
+        pid = self._part_received(po_list_view, supplier_id, product_barcode)
+        monkeypatch.setattr(po_list_view, '_ask_not_supplied_reason', lambda po, lines: None)
 
         po_list_view._update_po()
 
         assert po_ctrl.get_po_by_id(pid)['status'] == 'PARTIAL'
+
+    @pytest.mark.parametrize("answer, status", [
+        (QMessageBox.StandardButton.Yes, 'CLOSED'),
+        (QMessageBox.StandardButton.No, 'RECEIVED')])
+    def test_received_po_asks_before_closing(
+        self, po_list_view, supplier_id, monkeypatch, answer, status
+    ):
+        pid = _make_po(supplier_id, status='RECEIVED')
+        po_list_view.load()
+        _select_row(po_list_view.active_table, pid)
+        _mock_qmessagebox(monkeypatch, question_return=answer)
+
+        po_list_view._update_po()
+
+        assert po_ctrl.get_po_by_id(pid)['status'] == status
 
 
 # ── _cancel_po guards ──────────────────────────────────────────────────────────
@@ -320,13 +332,9 @@ class TestCancelPo:
         mock_mb.information.assert_called_once()
 
     def test_received_po_cannot_be_cancelled(self, po_list_view, supplier_id, monkeypatch):
-        """RECEIVED orders never actually appear in active_table (the loader
-        excludes them), so this exercises the guard clause directly by
-        injecting a RECEIVED row — defensive, but still real code that
-        should never silently cancel a completed order."""
+        """A received order is still on the Active tab but must not be cancelled."""
         pid = _make_po(supplier_id, status='RECEIVED')
-        row = po_ctrl.get_po_with_supplier(pid)
-        po_list_view._populate_table(po_list_view.active_table, [row])
+        po_list_view.load()
         _select_row(po_list_view.active_table, pid)
         mock_mb = _mock_qmessagebox(monkeypatch)
 
@@ -356,53 +364,16 @@ class TestCancelPo:
         assert po_ctrl.get_po_by_id(pid)['status'] == 'SENT'
 
 
-# ── _close_po ──────────────────────────────────────────────────────────────────
-
-class TestClosePo:
-    def test_no_selection_shows_info(self, po_list_view, monkeypatch):
-        po_list_view.active_table.clearSelection()
-        po_list_view.active_table.setCurrentCell(-1, -1)
-        mock_mb = _mock_qmessagebox(monkeypatch)
-        po_list_view._close_po()
-        mock_mb.information.assert_called_once()
-
-    def test_non_partial_po_blocked(self, po_list_view, supplier_id, monkeypatch):
-        pid = _make_po(supplier_id, status='SENT')
-        po_list_view.load()
-        _select_row(po_list_view.active_table, pid)
-        mock_mb = _mock_qmessagebox(monkeypatch)
-        po_list_view._close_po()
-        mock_mb.warning.assert_called_once()
-
-    def test_partial_with_all_lines_received_closes_immediately(
-        self, po_list_view, supplier_id, product_barcode, monkeypatch
-    ):
-        """If a PO is PARTIAL but every line is actually fully received
-        (edge case), _close_po short-circuits straight to RECEIVED with no
-        extra dialog."""
-        pid = _make_po(supplier_id, status='SENT')
-        po_ctrl.add_po_line(pid, product_barcode, 'Test Product', 5, unit_cost=2.00)
-        line = po_ctrl.get_po_lines(pid)[0]
-        po_ctrl.receive_po_atomic(
-            pid, po_ctrl.get_po_by_id(pid)['po_number'],
-            [{'line_id': line['id'], 'barcode': product_barcode, 'new_received_qty': 5,
-              'actual_cost': 2.00, 'unit_cost': 2.00, 'is_promo': False, 'qty_units': 5}],
-            final_status='PARTIAL',
-        )
-        # Force status back to PARTIAL with nothing left unreceived, simulating
-        # the edge case where get_unreceived_lines() finds none.
-        po_list_view.load()
-        _select_row(po_list_view.active_table, pid)
-
-        po_list_view._close_po()
-
-        assert po_ctrl.get_po_by_id(pid)['status'] == 'RECEIVED'
-
-
 # ── Update-PO button enablement ────────────────────────────────────────────────
 
 class TestOnSelectionChanged:
-    def test_button_disabled_for_non_partial(self, po_list_view, supplier_id):
+    def test_button_enabled_for_received(self, po_list_view, supplier_id):
+        pid = _make_po(supplier_id, status='RECEIVED')
+        po_list_view.load()
+        _select_row(po_list_view.active_table, pid)
+        assert po_list_view.btn_update_po.isEnabled()
+
+    def test_button_disabled_for_sent(self, po_list_view, supplier_id):
         pid = _make_po(supplier_id, status='SENT')
         po_list_view.load()
         _select_row(po_list_view.active_table, pid)

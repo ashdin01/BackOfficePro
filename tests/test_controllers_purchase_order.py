@@ -16,7 +16,7 @@ from controllers.purchase_order_controller import (
     get_unreceived_lines,
     get_received_line_count,
     receive_po_atomic,
-    close_po_force,
+    close_po,
     get_po_charges,
     get_upcoming_deliveries,
 )
@@ -500,16 +500,18 @@ class TestClosePOForce:
         po_id = _make_po(supplier_id)
         _add_line(po_id, product_barcode, qty=5, cost=2.00)
         line = _get_lines(po_id)[0]
-        close_po_force(po_id, [line['id']], reason='Out of stock')
+        update_po_status(po_id, 'PARTIAL')
+        close_po(po_id, [line['id']], reason='Out of stock')
         updated_lines = _get_lines(po_id)
         assert 'NOT SUPPLIED' in (updated_lines[0]['notes'] or '')
 
-    def test_close_force_sets_received_status(self, test_db, supplier_id, product_barcode):
+    def test_close_sets_closed_status(self, test_db, supplier_id, product_barcode):
         po_id = _make_po(supplier_id)
         _add_line(po_id, product_barcode, qty=5, cost=2.00)
         line = _get_lines(po_id)[0]
-        close_po_force(po_id, [line['id']], reason='No stock')
-        assert get_po_by_id(po_id)['status'] == 'RECEIVED'
+        update_po_status(po_id, 'PARTIAL')
+        close_po(po_id, [line['id']], reason='No stock')
+        assert get_po_by_id(po_id)['status'] == 'CLOSED'
 
 
 # ── Thin model wrapper delegation ───────────────────────────────────────────────

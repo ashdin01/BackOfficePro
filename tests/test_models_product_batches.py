@@ -1,6 +1,8 @@
 """Tests for models/product_batches.py."""
 from datetime import date, timedelta
 
+import pytest
+
 import models.product_batches as batches_model
 
 
@@ -109,3 +111,97 @@ class TestReversalKeepsBatches:
         reversed_row = next(r for i, r in rows.items() if i != handled)
         assert reversed_row["outcome"] == "REVERSED" and reversed_row["resolved"] == 1
         assert batches_model.get_expiring_batches(days=9999) == []
+
+
+class TestAutoClear:
+    """A batch closes itself after two later orders, if stock and date allow."""
+
+    @pytest.fixture
+    def receive(self, test_db, supplier_id, product_barcode):
+        import models.purchase_order as po_model
+        import models.po_lines as lines_model
+        import controllers.purchase_order_controller as po_ctrl
+
+        def _receive(units=10):
+            po_id = po_ctrl.create_po(supplier_id, delivery_date="2026-07-01")
+            po_ctrl.update_po_status(po_id, "SENT")
+            lines_model.add(po_id, product_barcode, "Test Product", units, 2.50, "", 1)
+            line = lines_model.get_by_po(po_id)[0]
+            po_ctrl.receive_po_atomic(po_id, po_model.get_by_id(po_id)["po_number"], [{
+                "line_id": line["id"], "barcode": product_barcode,
+                "new_received_qty": units, "new_received_weight": 0,
+                "actual_cost": None, "unit_cost": None, "is_promo": False,
+                "qty_units": units}], "RECEIVED")
+            return po_id
+        return _receive
+
+    def _batch(self, barcode, days=60):
+        return batches_model.add_batch(barcode, _iso(days), 10)
+
+    def _set_soh(self, db_conn, barcode, qty):
+        db_conn.execute(
+            "INSERT INTO stock_on_hand (barcode, quantity) VALUES (?, ?)"
+            " ON CONFLICT(barcode) DO UPDATE SET quantity = excluded.quantity",
+            (barcode, qty))
+        db_conn.commit()
+
+    def _outcome(self, db_conn, bid):
+        r = db_conn.execute("SELECT resolved, outcome FROM product_batches WHERE id=?",
+                            (bid,)).fetchone()
+        return r["resolved"], r["outcome"]
+
+    def test_clears_on_second_later_order_not_first(
+            self, receive, product_barcode, db_conn):
+        bid = self._batch(product_barcode)
+        self._set_soh(db_conn, product_barcode, 0)
+        receive()
+        assert self._outcome(db_conn, bid) == (0, None)
+        receive()
+        assert self._outcome(db_conn, bid) == (1, "AUTO_CLEARED")
+
+    @pytest.mark.parametrize("soh_before, resolved", [(0, 1), (1, 0), (-50, 0)])
+    def test_stock_on_hand_limit(
+            self, receive, product_barcode, db_conn, soh_before, resolved):
+        bid = self._batch(product_barcode)
+        self._set_soh(db_conn, product_barcode, soh_before)
+        receive()
+        receive()
+        assert self._outcome(db_conn, bid)[0] == resolved
+
+    @pytest.mark.parametrize("days, resolved", [(-1, 0), (0, 0), (5, 0), (6, 1)])
+    def test_due_batches_are_left_for_a_person(
+            self, receive, product_barcode, db_conn, days, resolved):
+        bid = self._batch(product_barcode, days)
+        self._set_soh(db_conn, product_barcode, 0)
+        receive()
+        receive()
+        assert self._outcome(db_conn, bid)[0] == resolved
+
+    def test_reversing_a_triggering_order_reopens(
+            self, receive, product_barcode, db_conn):
+        import controllers.purchase_order_controller as po_ctrl
+        bid = self._batch(product_barcode)
+        self._set_soh(db_conn, product_barcode, 0)
+        receive()
+        second = receive()
+        po_ctrl.reverse_po(second)
+        assert self._outcome(db_conn, bid) == (0, None)
+
+    def test_reversal_keeps_cleared_if_two_orders_remain(
+            self, receive, product_barcode, db_conn):
+        import controllers.purchase_order_controller as po_ctrl
+        bid = self._batch(product_barcode)
+        self._set_soh(db_conn, product_barcode, 0)
+        first = receive()
+        receive()
+        receive()
+        po_ctrl.reverse_po(first)
+        assert self._outcome(db_conn, bid) == (1, "AUTO_CLEARED")
+
+    def test_reversed_order_does_not_count(self, receive, product_barcode, db_conn):
+        import controllers.purchase_order_controller as po_ctrl
+        bid = self._batch(product_barcode)
+        self._set_soh(db_conn, product_barcode, 0)
+        po_ctrl.reverse_po(receive())
+        receive()
+        assert self._outcome(db_conn, bid) == (0, None)

@@ -963,6 +963,34 @@ def migrate_v88(conn):
     conn.commit()
 
 
+def migrate_v89(conn):
+    """Orders now stay active until closed: CLOSED replaces archived RECEIVED.
+
+    Also fills received_at, which desktop and phone receipts never recorded:
+    from the first receipt movement since any reversal, or failing that the
+    order's last update.
+    """
+    conn.execute("""
+        UPDATE purchase_orders SET received_at = COALESCE(
+            (SELECT MIN(m.created_at) FROM stock_movements m
+              WHERE m.movement_type = 'RECEIPT'
+                AND m.reference = purchase_orders.po_number
+                AND m.id > COALESCE(
+                    (SELECT MAX(r.id) FROM stock_movements r
+                      WHERE r.movement_type = 'REVERSAL'
+                        AND r.reference = purchase_orders.po_number), 0)),
+            updated_at, created_at)
+        WHERE received_at IS NULL AND po_type <> 'RO'
+          AND status IN ('RECEIVED', 'PARTIAL')
+          AND EXISTS (SELECT 1 FROM po_lines l
+                       WHERE l.po_id = purchase_orders.id AND l.received_units > 0)
+    """)
+    conn.execute(
+        "UPDATE purchase_orders SET status='CLOSED' WHERE status='RECEIVED' AND held_open=0")
+    conn.execute("UPDATE purchase_orders SET held_open=0 WHERE held_open=1")
+    conn.commit()
+
+
 _MIGRATIONS: dict[int, tuple] = {
     55: (migrate_v55, "no_negative_soh flag on departments (FRESH on); db_meta dedupe"),
     56: (migrate_v56, "online_available flag on products for shop.littleredapple.com.au"),
@@ -998,4 +1026,5 @@ _MIGRATIONS: dict[int, tuple] = {
     86: (migrate_v86, "held_open on purchase_orders: received market orders stay active until closed"),
     87: (migrate_v87, "buy_unit on product_suppliers, po_lines and market_invoice_lines"),
     88: (migrate_v88, "market_order, from_phone and market_placeholder for afternoon orders from the phone"),
+    89: (migrate_v89, "received POs stay active until closed (archived ones become CLOSED); backfill purchase_orders.received_at"),
 }

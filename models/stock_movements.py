@@ -38,7 +38,7 @@ def get_writeoff_qty_for_barcodes_range(barcodes, date_from, date_to, movement_t
             WHERE barcode IN ({ph})
               AND movement_type = ?
               AND quantity < 0
-              AND DATE(created_at) BETWEEN ? AND ?
+              AND DATE(created_at, 'localtime') BETWEEN ? AND ?
             GROUP BY barcode
         """, barcodes + [movement_type, str(date_from), str(date_to)]).fetchall()
         return {r['barcode']: float(r['total']) for r in rows}

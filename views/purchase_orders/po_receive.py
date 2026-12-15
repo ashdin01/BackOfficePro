@@ -891,7 +891,7 @@ class POReceive(BaseView):
         return True
 
     def _check_po_receivable(self, po, po_number) -> bool:
-        if po['status'] in ('RECEIVED', 'REVERSED', 'CANCELLED'):
+        if po['status'] in ('RECEIVED', 'CLOSED', 'REVERSED', 'CANCELLED'):
             QMessageBox.warning(
                 self, "Cannot Receive",
                 f"{po_number} has status '{po['status']}' and cannot be received again."

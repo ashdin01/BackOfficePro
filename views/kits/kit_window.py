@@ -9,6 +9,7 @@ import controllers.kit_controller as kit_ctrl
 import controllers.product_controller as product_ctrl
 import config.styles as styles
 from utils.stock_events import stock_events
+from utils.dates import local_timestamp
 
 
 def _fmt_qty(q):
@@ -270,7 +271,7 @@ class KitWindow(QWidget):
             self.hist.insertRow(r)
             who = b['created_by'] or ''
             self.hist.setItem(r, 0, QTableWidgetItem(f"ASM-{b['id']}"))
-            self.hist.setItem(r, 1, QTableWidgetItem(str(b['created_at'])[:16]))
+            self.hist.setItem(r, 1, QTableWidgetItem(local_timestamp(b['created_at'])[:16]))
             self.hist.setItem(r, 2, QTableWidgetItem(b['description'] or ''))
             q = QTableWidgetItem(f"{b['qty']:+g}")
             q.setTextAlignment(Qt.AlignmentFlag.AlignCenter)

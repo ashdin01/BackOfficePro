@@ -16,6 +16,7 @@ from reportlab.lib.enums import TA_LEFT, TA_RIGHT, TA_CENTER
 from reportlab.platypus import (
     SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable
 )
+from utils.dates import local_timestamp
 
 C_BLACK  = colors.HexColor("#111111")
 C_GREY   = colors.HexColor("#555555")
@@ -77,7 +78,7 @@ def _styles():
 
 def _po_date(po) -> str:
     """PO creation date (not today's), so reprints keep the original date."""
-    raw = str(po["created_at"] or "")[:10]
+    raw = local_timestamp(po["created_at"])[:10]
     try:
         return datetime.strptime(raw, "%Y-%m-%d").strftime("%d/%m/%Y")
     except ValueError:

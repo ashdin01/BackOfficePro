@@ -107,7 +107,7 @@ def test_invoice_receives_its_order_with_short_and_extra(db_conn, setup):
         setup, po['id'], [('PUMP', 1, 22, 26.0), ('BANA', 1, 13, 40.0)], 66.0))
     assert result['po_number'] == draft['po_number'] and _po_count(db_conn) == 1
     done = po_ctrl.get_po_by_id(po['id'])
-    assert (done['status'], done['held_open']) == ('RECEIVED', 1)
+    assert done['status'] == 'RECEIVED'
     lines = _lines(draft['po_number'])
     assert (lines['PUMP']['ordered_qty'], lines['PUMP']['received_units'],
             lines['PUMP']['pack_qty']) == (2, 22, 22)

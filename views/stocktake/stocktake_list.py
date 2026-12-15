@@ -10,6 +10,7 @@ from views.base_view import BaseView
 import controllers.stocktake_controller as stocktake_ctrl
 import controllers.department_controller as dept_ctrl
 import controllers.supplier_controller as supplier_ctrl
+from utils.dates import local_timestamp
 
 
 class StocktakeList(BaseView):
@@ -77,7 +78,7 @@ class StocktakeList(BaseView):
             lines_item = QTableWidgetItem(str(row['line_count']))
             lines_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.table.setItem(r, 4, lines_item)
-            self.table.setItem(r, 5, QTableWidgetItem(str(row['started_at'])[:16]))
+            self.table.setItem(r, 5, QTableWidgetItem(local_timestamp(row['started_at'])[:16]))
             self.table.item(r, 0).setData(Qt.ItemDataRole.UserRole, row['id'])
         self.status.setText(f"{self.table.rowCount()} sessions")
 

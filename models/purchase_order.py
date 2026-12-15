@@ -6,7 +6,6 @@ from config.constants import (
     PO_STATUS_CANCELLED, PO_STATUS_SENT, PO_STATUS_PARTIAL,
     PO_CHARGE_TYPES, PO_CHARGE_TYPE_OTHER, PO_CHARGE_TYPE_ROUNDING,
 )
-from datetime import datetime, timedelta
 
 
 # Supplier name as shown for an order: a cash purchase shows the typed seller.
@@ -62,26 +61,19 @@ def _next_po_number(conn):
 
 def get_all(status=None, archived=False, supplier_search=None):
     """
-    archived=False   → active POs (DRAFT, SENT, PARTIAL, and RECEIVED held open)
-    archived=True    → archived POs (RECEIVED, CANCELLED, REVERSED, CLOSED)
-    status=x         → filter by specific status; with archived=True, only
-                       orders that are in the archive
+    archived=False   → active POs (DRAFT, SENT, PARTIAL, RECEIVED)
+    archived=True    → archived POs (CLOSED, CANCELLED, REVERSED)
+    status=x         → only that status, within the chosen tab
     supplier_search  → case-insensitive substring match against supplier name
     """
-    held = "(po.status = 'RECEIVED' AND po.held_open = 1)"
     with db_conn() as conn:
+        tab = ("'CLOSED', 'CANCELLED', 'REVERSED'" if archived
+               else "'DRAFT', 'SENT', 'PARTIAL', 'RECEIVED'")
+        where  = [f"po.status IN ({tab})"]
+        params = []
         if status:
-            where  = ["po.status = ?"]
-            params = [status]
-            if archived:
-                where.append(f"NOT {held}")
-        elif archived:
-            where  = ["po.status IN ('RECEIVED', 'CANCELLED', 'REVERSED', 'CLOSED')",
-                      f"NOT {held}"]
-            params = []
-        else:
-            where  = [f"(po.status IN ('DRAFT', 'SENT', 'PARTIAL') OR {held})"]
-            params = []
+            where.append("po.status = ?")
+            params.append(status)
 
         if supplier_search:
             where.append(f"{_SUPPLIER_NAME} LIKE ?")
@@ -111,7 +103,7 @@ def get_upcoming_deliveries(days=None):
             JOIN suppliers s ON po.supplier_id = s.id
             WHERE po.status IN ('DRAFT', 'SENT', 'PARTIAL')
               AND po.delivery_date IS NOT NULL
-              AND po.delivery_date <= date('now', '+' || ? || ' days')
+              AND po.delivery_date <= date('now', 'localtime', '+' || ? || ' days')
             ORDER BY po.delivery_date ASC
         """
         return conn.execute(query, (days,)).fetchall()
@@ -141,13 +133,34 @@ def create(supplier_id, delivery_date=None, notes='', created_by='', po_type='PO
         return conn.execute("SELECT last_insert_rowid()").fetchone()[0]
 
 
+_HAS_RECEIPT = ("EXISTS (SELECT 1 FROM po_lines l WHERE l.po_id = purchase_orders.id"
+                " AND (l.received_units > 0 OR l.received_qty > 0))")
+
+
+def has_received_stock(po_id) -> bool:
+    """True once anything has been received on the order, so it must be closed
+    (or reversed) rather than cancelled."""
+    with db_conn() as conn:
+        return conn.execute(
+            f"SELECT 1 FROM purchase_orders WHERE id=?"
+            f" AND (status IN ('RECEIVED', 'CLOSED') OR {_HAS_RECEIPT})", (po_id,)
+        ).fetchone() is not None
+
+
 def update_status(po_id, status):
     from models.audit_log import record_changes
     from database.audit_context import get_user
     with db_conn() as conn:
+        # Lock first, so a phone receipt cannot land between the check and the write.
+        conn.execute("BEGIN IMMEDIATE")
         old = conn.execute(
             "SELECT po_number, status FROM purchase_orders WHERE id=?", (po_id,)
         ).fetchone()
+        if status == PO_STATUS_CANCELLED and conn.execute(
+                f"SELECT 1 FROM purchase_orders WHERE id=?"
+                f" AND (status IN ('RECEIVED', 'CLOSED') OR {_HAS_RECEIPT})",
+                (po_id,)).fetchone():
+            raise ValueError("Stock has been received on this order, so it cannot be cancelled")
         conn.execute(
             "UPDATE purchase_orders SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
             (status, po_id)
@@ -162,9 +175,70 @@ def cancel(po_id):
     update_status(po_id, PO_STATUS_CANCELLED)
 
 
+def _auto_clear_batches(conn, barcode):
+    """Close open use-by batches that later orders show should be sold through.
+
+    All must hold: received on BATCH_AUTO_CLEAR_LATER_POS separate later orders;
+    stock on hand is no more than those orders brought in (so oldest-first
+    selling leaves none of the batch) and is not negative (a wrong count); and
+    the batch is not yet due or inside the expiry warning window.
+    Runs on the caller's transaction and does not commit.
+    """
+    from config.constants import (
+        BATCH_AUTO_CLEAR_LATER_POS, BATCH_EXPIRY_WARNING_DAYS,
+        BATCH_OUTCOME_AUTO_CLEARED, MOVE_RECEIPT, MOVE_REVERSAL,
+    )
+    soh_row = conn.execute(
+        "SELECT quantity FROM stock_on_hand WHERE barcode=?", (barcode,)).fetchone()
+    soh = as_qty(soh_row['quantity']) if soh_row else 0
+    if soh < 0:
+        return
+
+    batches = conn.execute("""
+        SELECT b.id, b.created_at, po.po_number AS own_po
+        FROM product_batches b
+        LEFT JOIN po_lines pl ON pl.id = b.po_line_id
+        LEFT JOIN purchase_orders po ON po.id = pl.po_id
+        WHERE b.barcode = ? AND b.resolved = 0
+          AND b.use_by_date > date('now', 'localtime', '+' || ? || ' days')
+    """, (barcode, BATCH_EXPIRY_WARNING_DAYS)).fetchall()
+    for batch in batches:
+        # Net of reversals, per order, so a reversed receipt does not count.
+        later = conn.execute("""
+            SELECT SUM(quantity) AS units FROM stock_movements
+            WHERE barcode = ? AND movement_type IN (?, ?) AND created_at >= ?
+              AND reference IS NOT ?
+            GROUP BY reference
+            HAVING ROUND(SUM(quantity), 3) > 0
+        """, (barcode, MOVE_RECEIPT, MOVE_REVERSAL, batch['created_at'],
+              batch['own_po'])).fetchall()
+        if len(later) < BATCH_AUTO_CLEAR_LATER_POS:
+            continue
+        if soh > as_qty(sum(row['units'] for row in later)):
+            continue
+        conn.execute(
+            "UPDATE product_batches SET resolved = 1, resolved_at = CURRENT_TIMESTAMP,"
+            " outcome = ? WHERE id = ?", (BATCH_OUTCOME_AUTO_CLEARED, batch['id']))
+
+
+def _reopen_auto_cleared(conn, po_number, barcode):
+    """Reopen batches whose auto-clear relied on this order's receipt. The caller
+    re-runs _auto_clear_batches, which closes any that still qualify."""
+    from config.constants import BATCH_OUTCOME_AUTO_CLEARED, MOVE_RECEIPT
+    conn.execute("""
+        UPDATE product_batches SET resolved = 0, resolved_at = NULL, outcome = NULL
+        WHERE barcode = ? AND outcome = ? AND EXISTS (
+            SELECT 1 FROM stock_movements m
+            WHERE m.barcode = product_batches.barcode AND m.reference = ?
+              AND m.movement_type = ?
+              AND m.created_at >= product_batches.created_at
+              AND m.created_at <= product_batches.resolved_at)
+    """, (barcode, BATCH_OUTCOME_AUTO_CLEARED, po_number, MOVE_RECEIPT))
+
+
 def reverse(po_id, reversed_by=''):
     """
-    Reverse a RECEIVED or PARTIAL PO atomically and reopen it as an active order.
+    Reverse a RECEIVED, PARTIAL or CLOSED PO atomically and reopen it as an active order.
     - Reduces SOH for each received line
     - Records REVERSAL stock movements (the original RECEIPT rows stay in the ledger)
     - Clears everything the receipt put on the PO: line received quantities and
@@ -188,8 +262,10 @@ def reverse(po_id, reversed_by=''):
         ).fetchone()
         if not po:
             raise ValueError(f'PO {po_id} not found')
-        if po['status'] not in ('RECEIVED', 'PARTIAL'):
-            raise ValueError('Only RECEIVED or PARTIAL POs can be reversed')
+        # A closed credit return took stock out, so it cannot be reversed this way.
+        if (po['status'] not in ('RECEIVED', 'PARTIAL', 'CLOSED')
+                or po['po_type'] == 'RO'):
+            raise ValueError('Only received POs can be reversed')
 
         lines = conn.execute(
             "SELECT * FROM po_lines WHERE po_id = ?", (po_id,)
@@ -221,13 +297,18 @@ def reverse(po_id, reversed_by=''):
             stock_on_hand.clamp_negative_soh(
                 conn, line['barcode'], reference=po['po_number'], created_by=reversed_by)
 
-        # Keep the batch history: mark still-open batches REVERSED (drops them from
-        # the expiry alerts) rather than deleting, and leave already-handled ones alone.
+        # Keep the batch history: mark still-open and auto-cleared batches REVERSED
+        # (drops them from the expiry alerts) rather than deleting, and leave ones
+        # handled by a person alone.
         conn.execute(
             "UPDATE product_batches SET resolved = 1, resolved_at = CURRENT_TIMESTAMP,"
-            " outcome = 'REVERSED' WHERE resolved = 0 AND po_line_id IN "
-            "(SELECT id FROM po_lines WHERE po_id = ?)", (po_id,)
+            " outcome = 'REVERSED' WHERE (resolved = 0 OR outcome = 'AUTO_CLEARED')"
+            " AND po_line_id IN (SELECT id FROM po_lines WHERE po_id = ?)", (po_id,)
         )
+        # Other batches of these products may have been cleared because of this order.
+        for barcode in {l['barcode'] for l in lines if as_qty(l['received_units']) > 0}:
+            _reopen_auto_cleared(conn, po['po_number'], barcode)
+            _auto_clear_batches(conn, barcode)
         conn.execute(
             "UPDATE po_lines SET received_qty=0, received_units=0, received_weight=0, "
             "counted_units=NULL, counted_use_by=NULL, "
@@ -290,36 +371,29 @@ def get_receivable():
         return [dict(r) for r in rows]
 
 
-def close_held(po_id):
-    """Move a received order that was held open to the archive."""
+def close(po_id, unreceived_line_ids=(), reason=''):
+    """Close a received or part-received order, which moves it to the Archive.
+
+    Lines in unreceived_line_ids are marked NOT SUPPLIED with the reason, in the
+    same transaction.
+    """
     from models.audit_log import record_changes
     from database.audit_context import get_user
     with db_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute(
-            "SELECT po_number FROM purchase_orders"
-            " WHERE id=? AND status='RECEIVED' AND held_open=1", (po_id,)
+            "SELECT po_number, status, po_type FROM purchase_orders WHERE id=?", (po_id,)
         ).fetchone()
-        if not row:
-            raise ValueError("Only a received order still on the Active tab can be closed")
-        conn.execute(
-            "UPDATE purchase_orders SET held_open=0, updated_at=CURRENT_TIMESTAMP WHERE id=?",
-            (po_id,))
-        record_changes(conn, 'purchase_order', row['po_number'],
-                       {'held_open': 1}, {'held_open': 0}, get_user())
-        conn.commit()
-
-
-def close_force(po_id, unreceived_line_ids, reason):
-    """Mark listed lines NOT SUPPLIED and set PO status to RECEIVED atomically."""
-    with db_conn() as conn:
-        note = f"NOT SUPPLIED: {reason}"
+        if not row or row['status'] not in ('RECEIVED', 'PARTIAL') or row['po_type'] == 'RO':
+            raise ValueError("Only a received or partly received order can be closed")
         for line_id in unreceived_line_ids:
-            conn.execute("UPDATE po_lines SET notes=? WHERE id=?", (note, line_id))
+            conn.execute("UPDATE po_lines SET notes=? WHERE id=? AND po_id=?",
+                         (f"NOT SUPPLIED: {reason}", line_id, po_id))
         conn.execute(
-            "UPDATE purchase_orders SET status='RECEIVED', "
-            "received_at=CURRENT_TIMESTAMP WHERE id=?",
-            (po_id,)
-        )
+            "UPDATE purchase_orders SET status='CLOSED', updated_at=CURRENT_TIMESTAMP"
+            " WHERE id=?", (po_id,))
+        record_changes(conn, 'purchase_order', row['po_number'],
+                       {'status': row['status']}, {'status': 'CLOSED'}, get_user())
         conn.commit()
 
 
@@ -411,7 +485,7 @@ def _receive_lines(conn, po_number, line_receipts, who, src):
             conn.execute("""
                 INSERT INTO product_batches
                     (barcode, po_line_id, received_date, use_by_date, qty_received)
-                VALUES (?, ?, date('now'), ?, ?)
+                VALUES (?, ?, date('now', 'localtime'), ?, ?)
             """, (r['barcode'], r['line_id'], r['use_by_date'], r['qty_units']))
 
         if r['unit_cost'] and r['unit_cost'] > 0 and not r['is_promo']:
@@ -434,6 +508,9 @@ def _receive_lines(conn, po_number, line_receipts, who, src):
                 " WHERE barcode=?",
                 (r['unit_cost'], r['barcode'])
             )
+
+    for barcode in {r['barcode'] for r in line_receipts if as_qty(r['qty_units']) > 0}:
+        _auto_clear_batches(conn, barcode)
 
 
 def receive_atomic(po_id, po_number, line_receipts, final_status,
@@ -487,7 +564,9 @@ def receive_atomic(po_id, po_number, line_receipts, final_status,
 
         conn.execute("UPDATE po_lines SET counted_units=NULL, counted_use_by=NULL WHERE po_id=?", (po_id,))
         conn.execute(
+            # received_at is the first delivery; the GST and weight reports use it.
             "UPDATE purchase_orders SET status=?, supplier_invoice_number=?,"
+            " received_at=COALESCE(received_at, CURRENT_TIMESTAMP),"
             " updated_at=CURRENT_TIMESTAMP WHERE id=?",
             (final_status, supplier_invoice_number, po_id)
         )
@@ -510,21 +589,22 @@ def cleanup_old_pos():
     Delete CANCELLED POs older than 24 hours (and their lines).
     Returns count of deleted POs.
     """
-    cutoff = (datetime.now() - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
     with db_conn() as conn:
-        conn.execute("""
+        conn.execute(f"""
             DELETE FROM po_lines
             WHERE po_id IN (
                 SELECT id FROM purchase_orders
                 WHERE status = 'CANCELLED'
-                AND COALESCE(updated_at, created_at) < ?
+                AND COALESCE(updated_at, created_at) < datetime('now', '-24 hours')
+                AND NOT {_HAS_RECEIPT}
             )
-        """, (cutoff,))
-        cursor = conn.execute("""
+        """)
+        cursor = conn.execute(f"""
             DELETE FROM purchase_orders
             WHERE status = 'CANCELLED'
-            AND COALESCE(updated_at, created_at) < ?
-        """, (cutoff,))
+            AND COALESCE(updated_at, created_at) < datetime('now', '-24 hours')
+            AND NOT {_HAS_RECEIPT}
+        """)
         count = cursor.rowcount
         conn.commit()
         return count

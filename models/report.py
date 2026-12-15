@@ -21,7 +21,7 @@ def _as_of_qty_expr(as_of_date, params):
         LEFT JOIN (
             SELECT barcode, SUM(quantity) as qty_after
             FROM stock_movements
-            WHERE date(created_at) > ?
+            WHERE date(created_at, 'localtime') > ?
             GROUP BY barcode
         ) future ON future.barcode = p.barcode
     """
@@ -153,10 +153,10 @@ def get_stock_movements(barcode=None, move_type=None, date_from=None, date_to=No
         sql += " AND sm.movement_type = ?"
         params.append(move_type)
     if date_from:
-        sql += " AND date(sm.created_at) >= ?"
+        sql += " AND date(sm.created_at, 'localtime') >= ?"
         params.append(date_from)
     if date_to:
-        sql += " AND date(sm.created_at) <= ?"
+        sql += " AND date(sm.created_at, 'localtime') <= ?"
         params.append(date_to)
     sql += f" ORDER BY sm.created_at DESC LIMIT {int(limit)}"
     with db_conn() as conn:
@@ -215,9 +215,10 @@ def _gst_paid(conn, d_from, d_to) -> dict:
         FROM po_lines pol
         JOIN purchase_orders po ON po.id = pol.po_id
         LEFT JOIN products p    ON p.barcode = pol.barcode
-        WHERE po.status IN ('RECEIVED', 'PARTIAL')
+        WHERE po.status IN ('RECEIVED', 'PARTIAL', 'CLOSED')
+          AND po.po_type <> 'RO'
           AND pol.received_units > 0
-          AND DATE(po.received_at) BETWEEN ? AND ?
+          AND DATE(po.received_at, 'localtime') BETWEEN ? AND ?
     """, (str(d_from), str(d_to))).fetchall()
 
     taxable_purchases = exempt_purchases = gst_paid = 0.0
@@ -328,7 +329,7 @@ def get_liquor_tracking(dept_id=None, date_from=None, date_to=None):
             LEFT JOIN (
                 SELECT barcode, SUM(quantity) AS qty
                 FROM stock_movements
-                WHERE date(created_at) > ?
+                WHERE date(created_at, 'localtime') > ?
                 GROUP BY barcode
             ) after_end ON after_end.barcode = p.barcode
             LEFT JOIN (
@@ -337,7 +338,7 @@ def get_liquor_tracking(dept_id=None, date_from=None, date_to=None):
                     SUM(CASE WHEN quantity < 0 THEN -quantity  ELSE 0 END) AS qty_out,
                     SUM(quantity)                                           AS net
                 FROM stock_movements
-                WHERE date(created_at) BETWEEN ? AND ?
+                WHERE date(created_at, 'localtime') BETWEEN ? AND ?
                 GROUP BY barcode
             ) in_per ON in_per.barcode = p.barcode
             WHERE {where}
@@ -493,7 +494,7 @@ def get_writeoff_data(date_from, date_to, dept_id=None, category=None):
         LEFT JOIN departments d ON d.id = p.department_id
         LEFT JOIN suppliers s ON s.id = p.supplier_id
         WHERE sm.movement_type IN ({placeholders})
-          AND DATE(sm.created_at) BETWEEN ? AND ?
+          AND DATE(sm.created_at, 'localtime') BETWEEN ? AND ?
           AND sm.quantity < 0
     """
     params = list(_ALL_WRITEOFF) + [str(date_from), str(date_to)]
@@ -540,8 +541,9 @@ def get_weight_variance(date_from, date_to, dept_id=None):
             SELECT pol.barcode, SUM(pol.received_weight) AS received_weight
             FROM po_lines pol
             JOIN purchase_orders po ON po.id = pol.po_id
-            WHERE po.status IN ('RECEIVED', 'PARTIAL')
-              AND DATE(po.received_at) BETWEEN ? AND ?
+            WHERE po.status IN ('RECEIVED', 'PARTIAL', 'CLOSED')
+              AND po.po_type <> 'RO'
+              AND DATE(po.received_at, 'localtime') BETWEEN ? AND ?
             GROUP BY pol.barcode
         ) recv ON recv.barcode = p.barcode
         LEFT JOIN plu_barcode_map pbm ON pbm.barcode = p.barcode

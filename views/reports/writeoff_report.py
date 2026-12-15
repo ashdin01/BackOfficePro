@@ -13,6 +13,7 @@ import config.styles as styles
 import controllers.report_controller as report_ctrl
 from utils.error_dialog import show_error
 from views.base_view import BaseView
+from utils.dates import local_timestamp
 
 SPOILAGE_TYPES  = ['OD - Out of Date']
 SHRINKAGE_TYPES = ['IS - Incorrectly Sold', 'NS - Not on Shelf', 'DG', 'SE - Stocktake Error']
@@ -223,7 +224,7 @@ class WriteOffReport(BaseView):
             self.item_table.insertRow(r)
             cat_color = {'Spoilage': styles.CLR_ORANGE, 'Shrinkage': styles.CLR_DANGER, 'Admin': styles.CLR_BLUE_LIGHT}.get(cat, styles.CLR_MUTED)
 
-            self.item_table.setItem(r, 0, QTableWidgetItem(str(row['created_at'])[:16]))
+            self.item_table.setItem(r, 0, QTableWidgetItem(local_timestamp(row['created_at'])[:16]))
             self.item_table.setItem(r, 1, QTableWidgetItem(row['barcode']))
             self.item_table.setItem(r, 2, QTableWidgetItem(row['description'] or ''))
             self.item_table.setItem(r, 3, QTableWidgetItem(row['dept_name'] or ''))
@@ -316,7 +317,7 @@ class WriteOffReport(BaseView):
                     units = abs(int(row['quantity']))
                     cost  = float(row['cost_price']) if row['cost_price'] else 0.0
                     value = units * cost
-                    w.writerow([str(row['created_at'])[:16], row['barcode'],
+                    w.writerow([local_timestamp(row['created_at'])[:16], row['barcode'],
                                 row['description'] or '', row['dept_name'] or '',
                                 row['supplier_name'] or '', row['movement_type'],
                                 _category(row['movement_type']), units, f"${value:.2f}"])

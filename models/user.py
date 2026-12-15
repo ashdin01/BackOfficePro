@@ -169,7 +169,7 @@ def get_expiring_rsa_certs(days: int = None):
             WHERE active = 1
               AND rsa_expiry_date IS NOT NULL
               AND rsa_expiry_date != ''
-              AND rsa_expiry_date <= date('now', '+' || ? || ' days')
+              AND rsa_expiry_date <= date('now', 'localtime', '+' || ? || ' days')
             ORDER BY rsa_expiry_date ASC
         """, (days,)).fetchall()
         return [dict(r) for r in rows]

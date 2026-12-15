@@ -373,7 +373,8 @@ class TestCloseForce:
         unreceived_line = all_lines[1]
 
         lines_model.receive(received_line["id"], 5, 2.00)
-        po_ctrl.close_po_force(po_id, [unreceived_line["id"]], "out of stock")
+        po_model.update_status(po_id, "PARTIAL")
+        po_ctrl.close_po(po_id, [unreceived_line["id"]], "out of stock")
 
         updated = lines_model.get_by_po(po_id)
         unreceived_updated = next(
@@ -381,7 +382,7 @@ class TestCloseForce:
         )
         assert "NOT SUPPLIED" in (unreceived_updated["notes"] or "")
 
-    def test_close_force_sets_po_status_to_received(
+    def test_close_sets_po_status_to_closed(
         self, test_db, po_id, product_barcode, gst_free_barcode
     ):
         lines_model.add(po_id, product_barcode, "Test Product", 5, 2.00, "")
@@ -389,8 +390,9 @@ class TestCloseForce:
         all_lines = lines_model.get_by_po(po_id)
         lines_model.receive(all_lines[0]["id"], 5, 2.00)
 
-        po_ctrl.close_po_force(po_id, [all_lines[1]["id"]], "out of stock")
-        assert po_model.get_by_id(po_id)["status"] == "RECEIVED"
+        po_model.update_status(po_id, "PARTIAL")
+        po_ctrl.close_po(po_id, [all_lines[1]["id"]], "out of stock")
+        assert po_model.get_by_id(po_id)["status"] == "CLOSED"
 
 
 # ── TestCloseCreditAtomic ─────────────────────────────────────────────────────
@@ -614,8 +616,8 @@ class TestGetOnOrderTotal:
 
 class TestCleanupOldPos:
     def test_returns_count_of_deleted_pos(self, test_db, supplier_id):
-        from datetime import datetime, timedelta
-        old_ts = (datetime.now() - timedelta(hours=25)).strftime("%Y-%m-%d %H:%M:%S")
+        from datetime import datetime, timedelta, timezone
+        old_ts = (datetime.now(timezone.utc) - timedelta(hours=25)).strftime("%Y-%m-%d %H:%M:%S")
         conn = get_connection()
         po_id = po_model.create(supplier_id, None, "", "admin")
         conn.execute(

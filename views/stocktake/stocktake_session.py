@@ -206,7 +206,7 @@ class StocktakeSession(BaseView):
                 var_item.setForeground(Qt.GlobalColor.red)
             self.table.setItem(r, 5, var_item)
 
-            self.table.setItem(r, 6, QTableWidgetItem(str(c['scanned_at'])[:16]))
+            self.table.setItem(r, 6, QTableWidgetItem(local_timestamp(c['scanned_at'])[:16]))
             self.table.item(r, 0).setData(Qt.ItemDataRole.UserRole, c['id'])
 
         sign = "+" if total_variance >= 0 else ""
@@ -415,3 +415,4 @@ class StocktakeSession(BaseView):
 
 
 import os
+from utils.dates import local_timestamp

@@ -170,7 +170,9 @@ Departments group products for reporting and organisation. Each department can b
 
 ### Active Orders Tab
 
-Shows all DRAFT, SENT, and PARTIAL purchase orders, plus received market orders not yet closed.
+Shows all DRAFT, SENT, PARTIAL and RECEIVED purchase orders: everything not yet closed or cancelled.
+
+An order moves through DRAFT → SENT → PARTIAL or RECEIVED → CLOSED.
 
 **Actions:**
 
@@ -179,9 +181,8 @@ Shows all DRAFT, SENT, and PARTIAL purchase orders, plus received market orders 
 | ＋ New PO | `Ctrl+N` | Create a new purchase order |
 | 📋 Open PO | `Ctrl+O` | Open/edit the selected PO |
 | 📦 Receive PO | `Ctrl+R` | Record stock received against a SENT or PARTIAL PO |
-| ✓ Close PO | — | Close a PARTIAL PO — marks remaining lines as not supplied |
-| ✕ Cancel PO | — | Cancel a DRAFT or SENT PO |
-| ✔ Update PO | `Ctrl+U` | Force a PARTIAL PO to RECEIVED (only available if at least one line has been received) |
+| ✕ Cancel PO | — | Cancel a PO that has had nothing received |
+| ✔ Update PO | `Ctrl+U` | Close a received or partly received PO and move it to the Archive (also on the right-click menu) |
 
 Right-click any row for a context menu with the same options.
 
@@ -199,13 +200,13 @@ Right-click any row for a context menu with the same options.
 3. If all lines are fully received, the PO moves to RECEIVED and stock on hand is updated automatically.
 4. If some lines are short-supplied, the PO moves to PARTIAL.
 
-### Closing a Partial PO
+### Closing a PO
 
-If some lines will never arrive, select the PARTIAL PO and click **✓ Close PO**. You will be shown the outstanding lines and asked for a reason (e.g. "Out of stock", "Discontinued"). The PO is then marked RECEIVED with notes on the missing lines.
+A received or partly received PO stays on the **Active Orders** tab until you close it: right-click it and choose **Close PO**, or press **✔ Update PO** (`Ctrl+U`). Its status becomes CLOSED and it moves to the Archive. If some lines will never arrive, close the PARTIAL PO: you will be shown the outstanding lines and asked for a reason (e.g. "Out of stock", "Discontinued"), which is noted on those lines.
 
 ### Archive Tab
 
-Shows all RECEIVED and CANCELLED POs. Use the filter dropdown to narrow by status. Double-click to view the PO history (read-only).
+Shows all CLOSED and CANCELLED POs. Use the filter dropdown to narrow by status. Double-click to view the PO history (read-only).
 
 ---
 
@@ -352,7 +353,7 @@ When you pick a seller with an open order on an invoice, its lines are filled in
 4. **Finish invoice** once the entered total matches. A mismatch needs a reason.
 5. After the last invoice, tap **Confirm & send**. A PDF of changed sell prices is saved to the **Downloads** folder of the PC running the API.
 
-Invoices wait on the phone until it can reach the PC, then send by themselves. Each appears as a purchase order under the seller, with status **Received**, on the **Active Orders** tab. Check it there, then use **Close PO** to move it to the Archive. An item that is not yet a product is listed as a note on the order; its stock and price are not added.
+Invoices wait on the phone until it can reach the PC, then send by themselves. Each appears as a purchase order under the seller, with status **Received**, on the **Active Orders** tab. Check it there, then close it (right-click, or `Ctrl+U`) to move it to the Archive. An item that is not yet a product is listed as a note on the order; its stock and price are not added.
 
 ---
 

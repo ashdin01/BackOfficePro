@@ -44,7 +44,7 @@ def get_expiring_batches(days: int = None) -> list[dict]:
             FROM product_batches b
             JOIN products p ON p.barcode = b.barcode
             WHERE b.resolved = 0
-              AND b.use_by_date <= date('now', '+' || ? || ' days')
+              AND b.use_by_date <= date('now', 'localtime', '+' || ? || ' days')
             ORDER BY b.use_by_date ASC
         """, (days,)).fetchall()
         return [dict(r) for r in rows]

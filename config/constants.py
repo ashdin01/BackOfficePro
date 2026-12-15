@@ -5,7 +5,7 @@ PO_STATUS_PARTIAL   = 'PARTIAL'
 PO_STATUS_RECEIVED  = 'RECEIVED'
 PO_STATUS_CANCELLED = 'CANCELLED'
 PO_STATUS_REVERSED  = 'REVERSED'
-PO_STATUS_CLOSED    = 'CLOSED'   # Final status for Credit/Return orders
+PO_STATUS_CLOSED    = 'CLOSED'   # Final status: order closed and archived
 
 PO_STATUSES = [
     PO_STATUS_DRAFT,
@@ -118,6 +118,9 @@ BATCH_OUTCOMES = [
     ("OTHER",        "Other"),
 ]
 BATCH_OUTCOME_REVERSED = "REVERSED"
+# Set automatically once enough later orders have replaced a batch (never by hand).
+BATCH_OUTCOME_AUTO_CLEARED = "AUTO_CLEARED"
+BATCH_AUTO_CLEAR_LATER_POS = 2
 
 # The single supplier used for one-off cash sellers; the seller's name is typed
 # per order into purchase_orders.vendor_name.

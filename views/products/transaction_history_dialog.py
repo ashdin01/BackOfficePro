@@ -18,6 +18,7 @@ from PyQt6.QtGui import QShortcut, QKeySequence, QColor
 import config.styles as styles
 import controllers.product_controller as product_controller
 from utils.error_dialog import show_error
+from utils.dates import local_timestamp
 
 
 def show_movement_history_dialog(parent, barcode, on_view_receipt):
@@ -82,7 +83,7 @@ def show_movement_history_dialog(parent, barcode, on_view_receipt):
         for row, bal in display_rows:
             r = tbl.rowCount()
             tbl.insertRow(r)
-            tbl.setItem(r, 0, QTableWidgetItem(str(row["created_at"])[:16]))
+            tbl.setItem(r, 0, QTableWidgetItem(local_timestamp(row["created_at"])[:16]))
 
             type_item = QTableWidgetItem(row["movement_type"])
             type_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)

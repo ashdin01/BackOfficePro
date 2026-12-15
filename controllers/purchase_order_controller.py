@@ -47,9 +47,9 @@ def get_unreceived_lines(po_id) -> list[dict]:
     return lines_model.get_unreceived(po_id)
 
 
-def close_po_force(po_id, unreceived_line_ids, reason) -> None:
-    """Mark listed lines NOT SUPPLIED and set PO status to RECEIVED atomically."""
-    po_model.close_force(po_id, unreceived_line_ids, reason)
+def close_po(po_id, unreceived_line_ids=(), reason='') -> None:
+    """Close and archive an order, marking any listed lines NOT SUPPLIED."""
+    po_model.close(po_id, unreceived_line_ids, reason)
 
 
 def close_credit_atomic(po_id, po_number, line_receipts) -> None:
@@ -76,10 +76,6 @@ def receive_po_atomic(po_id, po_number, line_receipts, final_status,
     po_model.receive_atomic(po_id, po_number, line_receipts, final_status,
                             supplier_invoice_number=supplier_invoice_number,
                             charges=charges)
-
-
-def close_held_po(po_id) -> None:
-    po_model.close_held(po_id)
 
 
 def get_all_pos(status=None, archived=False, supplier_search=None) -> list[dict]:
@@ -187,6 +183,10 @@ def update_po_status(po_id, status) -> None:
 
 def delete_draft_po(po_id) -> None:
     po_model.cancel(po_id)
+
+
+def has_received_stock(po_id) -> bool:
+    return po_model.has_received_stock(po_id)
 
 
 def cancel_po(po_id) -> None:

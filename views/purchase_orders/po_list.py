@@ -10,6 +10,7 @@ import config.styles as styles
 import controllers.purchase_order_controller as po_ctrl
 from views.base_view import BaseView
 from views.widgets.search_bar import SearchBar
+from utils.dates import local_timestamp
 
 
 class POList(BaseView):
@@ -69,16 +70,13 @@ class POList(BaseView):
         self.btn_new     = self._btn("＋ New PO  [Ctrl+N]",     styles.CLR_ACCENT, self._create)
         self.btn_open    = self._btn("📋 Open PO  [Ctrl+O]",    "#37474f", self._open)
         self.btn_receive = self._btn("📦 Receive PO  [Ctrl+R]", styles.CLR_SUCCESS_DARK, self._open_receive)
-        self.btn_close_po = self._btn("✓ Close PO",             "#5d4037", self._close_po)
-        self.btn_close_po.setToolTip(
-            "Archive a RECEIVED market order, or close a PARTIAL PO as not fully supplied")
         self.btn_cancel  = self._btn("✕ Cancel PO",             "#7f1d1d", self._cancel_po)
         self.btn_update_po = self._btn("✔ Update PO  [Ctrl+U]", "#5d4037", self._update_po)
         self.btn_update_po.setToolTip(
-            "Mark a PARTIAL PO as fully RECEIVED — only available when at least one item has been received")
+            "Close a received or partly received PO and move it to the Archive")
         self.btn_update_po.setEnabled(False)
         for b in [self.btn_new, self.btn_open, self.btn_receive,
-                  self.btn_close_po, self.btn_cancel, self.btn_update_po]:
+                  self.btn_cancel, self.btn_update_po]:
             active_btns.addWidget(b)
         active_btns.addStretch()
         active_layout.addLayout(active_btns)
@@ -95,8 +93,7 @@ class POList(BaseView):
         arch_filter_row.addWidget(QLabel("Filter:"))
         self.archive_filter = QComboBox()
         self.archive_filter.addItem("All Archived", None)
-        self.archive_filter.addItem("Received",     "RECEIVED")
-        self.archive_filter.addItem("Closed (RO)",  "CLOSED")
+        self.archive_filter.addItem("Closed",       "CLOSED")
         self.archive_filter.addItem("Cancelled",    "CANCELLED")
         self.archive_filter.currentIndexChanged.connect(self._load_archive)
         arch_filter_row.addWidget(self.archive_filter)
@@ -170,11 +167,9 @@ class POList(BaseView):
     def _on_selection_changed(self):
         """Enable/disable Update PO button based on current selection."""
         po_id, status = self._get_selected()
-        if po_id is None or status != "PARTIAL":
-            self.btn_update_po.setEnabled(False)
-            return
-        received_count = po_ctrl.get_received_line_count(po_id)
-        self.btn_update_po.setEnabled(received_count > 0)
+        enabled = status == "RECEIVED" or (
+            status == "PARTIAL" and po_ctrl.get_received_line_count(po_id) > 0)
+        self.btn_update_po.setEnabled(po_id is not None and enabled)
 
     def _on_tab_changed(self, idx):
         if idx == 1:
@@ -244,7 +239,6 @@ class POList(BaseView):
         self._populate_table(self.archive_table, rows)
 
         status_colours = {
-            'RECEIVED':  styles.CLR_SUCCESS_ALT,
             'CANCELLED': styles.CLR_DANGER_ALT,
             'REVERSED':  styles.CLR_PURPLE,
             'CLOSED':    '#26A69A',
@@ -279,7 +273,7 @@ class POList(BaseView):
             table.setItem(r, 2, QTableWidgetItem(row['supplier_name']))
             table.setItem(r, 3, QTableWidgetItem(row['status']))
             table.setItem(r, 4, QTableWidgetItem(row['delivery_date'] or ''))
-            table.setItem(r, 5, QTableWidgetItem((row['created_at'] or '')[:10]))
+            table.setItem(r, 5, QTableWidgetItem(local_timestamp(row['created_at'])[:10]))
             table.setItem(r, 6, QTableWidgetItem(row['notes'] or ''))
             table.item(r, 0).setData(Qt.ItemDataRole.UserRole, row['id'])
 
@@ -369,42 +363,46 @@ class POList(BaseView):
             self.receive_win.show()
 
     def _update_po(self):
-        """Force a PARTIAL PO to RECEIVED status after confirming with user."""
+        """Close a received or partly received PO, moving it to the Archive."""
         po_id, status = self._get_selected()
         if po_id is None:
             QMessageBox.information(self, "No Selection", "Select a PO first.")
             return
-        if status != "PARTIAL":
+        if status not in ("RECEIVED", "PARTIAL"):
             QMessageBox.information(
-                self, "Cannot Update",
-                "Only PARTIAL orders can be updated to Received."
-            )
+                self, "Cannot Close",
+                "Only received or partly received orders can be closed.")
             return
         po = po_ctrl.get_po_with_supplier(po_id)
-        received_count = po_ctrl.get_received_line_count(po_id)
-        if received_count == 0:
-            QMessageBox.warning(
-                self, "Cannot Update",
-                "No items have been received on this PO yet.\n\n"
-                "Receive at least one item before updating the PO status."
-            )
-            return
-        reply = QMessageBox.question(
-            self, "Confirm Update",
-            f"Are you sure you want to update {po['po_number']} "
-            f"from {po['supplier_name']} to Received?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No
-        )
-        if reply != QMessageBox.StandardButton.Yes:
-            return
-        from config.constants import PO_STATUS_RECEIVED
-        po_ctrl.update_po_status(po_id, PO_STATUS_RECEIVED)
+        unreceived = []
+        if status == "PARTIAL":
+            if po_ctrl.get_received_line_count(po_id) == 0:
+                QMessageBox.warning(
+                    self, "Cannot Close",
+                    "No items have been received on this PO yet.\n\n"
+                    "Receive at least one item before closing it.")
+                return
+            unreceived = po_ctrl.get_unreceived_lines(po_id)
+
+        reason = ''
+        if unreceived:
+            reason = self._ask_not_supplied_reason(po, unreceived)
+            if reason is None:
+                return
+        else:
+            reply = QMessageBox.question(
+                self, "Close PO",
+                f"Close {po['po_number']} — {po['supplier_name']} "
+                f"and move it to the Archive?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No)
+            if reply != QMessageBox.StandardButton.Yes:
+                return
+        try:
+            po_ctrl.close_po(po_id, [r['id'] for r in unreceived], reason)
+        except ValueError as e:
+            QMessageBox.warning(self, "Cannot Close", str(e))
         self.load()
-        QMessageBox.information(
-            self, "Updated",
-            f"{po['po_number']} has been marked as Received."
-        )
 
     def _cancel_po(self):
         po_id, status = self._get_selected()
@@ -414,6 +412,13 @@ class POList(BaseView):
         if status in ('RECEIVED', 'CANCELLED'):
             QMessageBox.information(self, "Cannot Cancel",
                 f"A {status} order cannot be cancelled.")
+            return
+        if po_ctrl.has_received_stock(po_id):
+            QMessageBox.information(
+                self, "Cannot Cancel",
+                "Stock has been received on this order, so it can't be cancelled.\n\n"
+                "Close it instead. To undo the receipt, close it and then "
+                "reverse it from the Archive.")
             return
         po = po_ctrl.get_po_by_id(po_id)
         reply = QMessageBox.warning(
@@ -437,31 +442,9 @@ class POList(BaseView):
                 self.active_table.selectRow(0)
 
 
-    def _close_po(self):
-        po_id, status = self._get_selected()
-        if not po_id:
-            QMessageBox.information(self, "Close PO", "Select a PO first.")
-            return
-        if status == 'RECEIVED':
-            self._close_received(po_id)
-            return
-        if status != 'PARTIAL':
-            QMessageBox.warning(self, "Close PO",
-                "Only PARTIAL orders can be closed this way.\n"
-                "SENT orders must be received first.")
-            return
-
-        from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QLabel, QLineEdit,
-                                      QHBoxLayout, QFrame, QPushButton)
-        from PyQt6.QtGui import QKeySequence, QShortcut
-
-        po = po_ctrl.get_po_with_supplier(po_id)
-        unreceived = po_ctrl.get_unreceived_lines(po_id)
-
-        if not unreceived:
-            po_ctrl.update_po_status(po_id, 'RECEIVED')
-            self.load()
-            return
+    def _ask_not_supplied_reason(self, po, unreceived):
+        """Confirm closing with lines outstanding. Returns the reason, or None."""
+        from PyQt6.QtWidgets import QDialog, QLineEdit
 
         lines_text = "\n".join(
             f"  • {r['description']} "
@@ -515,28 +498,9 @@ class POList(BaseView):
         QShortcut(QKeySequence("Escape"), dlg, dlg.reject)
 
         if dlg.exec() != QDialog.DialogCode.Accepted:
-            return
+            return None
 
-        reason = reason_input.text().strip() or "Not supplied — PO closed"
-
-        po_ctrl.close_po_force(po_id, [r['id'] for r in unreceived], reason)
-
-        QMessageBox.information(self, "PO Closed",
-            f"PO closed.\n{len(unreceived)} unreceived line(s) marked:\n\"{reason}\"")
-        self.load()
-
-    def _close_received(self, po_id):
-        po = po_ctrl.get_po_by_id(po_id)
-        reply = QMessageBox.question(
-            self, "Close PO",
-            f"Close {po['po_number']} — {po['supplier_name']} and move it to the Archive?")
-        if reply != QMessageBox.StandardButton.Yes:
-            return
-        try:
-            po_ctrl.close_held_po(po_id)
-        except ValueError as e:
-            QMessageBox.warning(self, "Close PO", str(e))
-        self.load()
+        return reason_input.text().strip() or "Not supplied — PO closed"
 
     def _show_context_menu(self, pos):
         row = self.active_table.rowAt(pos.y())
@@ -568,19 +532,14 @@ class POList(BaseView):
             act_recv.triggered.connect(self._open_receive)
             menu.addAction(act_recv)
 
-        if status == 'PARTIAL':
-            act_close = QAction("✓  Close PO (not fully received)", self)
-            act_close.triggered.connect(self._close_po)
+        if status in ('PARTIAL', 'RECEIVED'):
+            act_close = QAction("✓  Close PO  (move to Archive)", self)
+            act_close.triggered.connect(self._update_po)
             menu.addAction(act_close)
-
-        if status == 'RECEIVED':
-            act_done = QAction("✓  Close PO (move to Archive)", self)
-            act_done.triggered.connect(self._close_po)
-            menu.addAction(act_done)
 
         menu.addSeparator()
 
-        if status not in ('RECEIVED', 'CANCELLED'):
+        if status != 'CANCELLED' and not po_ctrl.has_received_stock(po_id):
             act_cancel = QAction("✕  Cancel PO", self)
             act_cancel.triggered.connect(self._cancel_po)
             menu.addAction(act_cancel)

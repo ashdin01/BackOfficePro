@@ -48,6 +48,7 @@ class POHistory(QWidget):
         status_colour = {
             'RECEIVED': styles.CLR_SUCCESS_ALT, 'CANCELLED': styles.CLR_DANGER_ALT,
             'REVERSED': styles.CLR_PURPLE, 'PARTIAL':   styles.CLR_ORANGE,
+            'CLOSED': '#26A69A',
         }.get(po['status'], styles.CLR_MUTED)
 
         inv_num = po['supplier_invoice_number'] or '—'
@@ -153,7 +154,7 @@ class POHistory(QWidget):
 
         # ── Buttons ──────────────────────────────────────────────────────────
         btns = QHBoxLayout()
-        if po['status'] in ('RECEIVED', 'PARTIAL'):
+        if po['status'] in ('RECEIVED', 'PARTIAL', 'CLOSED') and po['po_type'] != 'RO':
             btn_reverse = QPushButton("↩ Reverse PO")
             btn_reverse.setFixedHeight(35)
             btn_reverse.setStyleSheet(
