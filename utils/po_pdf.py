@@ -2,7 +2,7 @@
 Purchase Order PDF generator for BackOfficePro.
 Black-and-white, print-safe layout. No coloured backgrounds or text.
 """
-from utils.buy_unit import contents_unit, is_plain, normalise, shown
+from utils.buy_unit import contents_unit, count_text, is_plain, normalise, shown
 from utils.quantity import as_qty, line_pack_size, pack_size
 import os
 from datetime import datetime
@@ -324,7 +324,8 @@ def generate_po_pdf(po_id: int, output_path: str) -> str:
             Paragraph(str(line["barcode"]), st["body"]),
             Paragraph(line["description"],  st["body"]),
             Paragraph(f"{pack_qty} x {pack_unit}" if pack_qty > 1 else pack_unit, st["body"]),
-            Paragraph(f"{cartons} {shown(buy_unit)}".strip(), st["body"]),
+            Paragraph(count_text(cartons, buy_unit) if shown(buy_unit) or pack_qty != 1
+                      else f"{cartons} Each", st["body"]),     # "1 Crate", "3 Crates", "1 Each"
             Paragraph("" if is_vw else str(total_units), st["right"]),
             Paragraph(cost_str,       st["right"]),
             Paragraph(total_str,      st["right"]),

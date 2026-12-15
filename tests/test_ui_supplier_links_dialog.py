@@ -132,3 +132,27 @@ class TestReadOnlyMode:
 
         assert dlg.table.cellWidget(0, 1) is None
         assert dlg.table.item(0, 1).text() == 'IST-100'
+
+
+class TestUnitTypeOptions:
+    def _combo(self, dialog):
+        return dialog.table.cellWidget(0, 7)    # the Unit Type column
+
+    def test_each_and_crate_can_be_chosen(self, dialog):
+        combo = self._combo(dialog)
+        offered = [combo.itemData(i) for i in range(combo.count())]
+        assert "Each" in offered and "Crate" in offered and "Pack" in offered
+
+    @pytest.mark.parametrize("unit", ["Each", "Crate", "Pack"])
+    def test_choosing_one_is_remembered_and_leaves_the_size_editable(self, dialog, unit):
+        combo = self._combo(dialog)
+        combo.setCurrentIndex(combo.findData(unit))
+        assert dialog._links_ref[0]["buy_unit"] == unit
+        assert dialog.table.cellWidget(0, 2).isEnabled()
+
+    def test_a_saved_crate_is_shown_when_reopened(self, qtbot):
+        links = _product_suppliers()
+        links[0]["buy_unit"] = "Crate"
+        dlg = SupplierLinksDialog(links, _suppliers(), read_only=False)
+        qtbot.addWidget(dlg)
+        assert dlg.table.cellWidget(0, 7).currentData() == "Crate"

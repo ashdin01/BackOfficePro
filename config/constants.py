@@ -88,11 +88,12 @@ MOVE_TYPES = [
 UNITS = ['ea', 'kg', 'l', 'pk', 'ctn', 'g', 'ml', 'Bunch']          # product unit of measure
 PACK_UNITS = UNITS                                                  # what is inside a pack
 NO_BUY_UNIT = '-'                                                 # no unit type
-BUY_UNITS = [NO_BUY_UNIT, 'Carton', 'Box', 'Tray', 'Punnet', 'Bag', 'Bin', 'Bunch',        # unit type
-             'Half-Dec', 'Dec']
+BUY_UNITS = [NO_BUY_UNIT, 'Carton', 'Each', 'Box', 'Crate', 'Pack', 'Tray', 'Punnet', 'Bag', 'Bin',   # unit type
+             'Bunch', 'Half-Dec', 'Dec']
 BUY_UNIT_FIXED_SIZE = {'Half-Dec': 5, 'Dec': 10}
-BUY_UNIT_PLURALS = {'Box': 'Boxes', 'Bunch': 'Bunches'}
+BUY_UNIT_PLURALS = {'Box': 'Boxes', 'Bunch': 'Bunches', 'Each': 'Each'}
 DEFAULT_BUY_UNIT = 'Carton'
+SINGLE_ITEM_BUY_UNITS = (NO_BUY_UNIT, DEFAULT_BUY_UNIT, 'Each')   # a pack of 1 of these is just one item
 
 # Gross profit thresholds (percentage)
 # Lock the app and return to the login screen after this long with no activity.

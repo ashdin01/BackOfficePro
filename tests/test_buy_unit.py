@@ -212,3 +212,95 @@ def test_no_unit_type(qtbot, supplier_id, product_barcode):
     view = PODetail(po_id=po_id)
     qtbot.addWidget(view)
     assert [view.table.item(0, c).text() for c in (2, 11, 6)] == ['12', '', '24']
+
+
+class TestEachAndCrate:
+    def test_both_are_offered_as_unit_types(self):
+        from config.constants import BUY_UNITS
+        assert "Each" in BUY_UNITS and "Crate" in BUY_UNITS
+        assert len(BUY_UNITS) == len(set(BUY_UNITS))
+
+    def test_they_are_recognised_whatever_the_case(self):
+        assert (normalise("each"), normalise(" CRATE ")) == ("Each", "Crate")
+
+    def test_wording(self):
+        assert (count_text(1, "Crate"), count_text(3, "Crate"), count_text(1, "Each"), count_text(3, "Each")) == (
+            "1 Crate", "3 Crates", "1 Each", "3 Each")
+
+    def test_a_single_each_is_just_the_item_but_a_crate_is_a_pack(self):
+        assert describe("Each", 1, "ea") == "ea"
+        assert describe("Crate", 1, "ea") == "Crate (1 ea)"
+        assert describe("Crate", 12, "ea") == "Crate (12 ea)"
+        assert describe("Each", 6, "ea") == "Each (6 ea)"
+
+    def test_neither_has_a_fixed_size(self):
+        assert fixed_size("Each") is None and fixed_size("Crate") is None
+
+
+@pytest.mark.parametrize("unit, ordered, wording", [
+    ("Crate", 1, "1 Crate"), ("Crate", 3, "3 Crates"), ("Tray", 2, "2 Trays"),
+    ("Box", 2, "2 Boxes"), ("Carton", 2, "2 Cartons"), ("Each", 3, "3 Each")])
+def test_pdf_pluralises_the_unit_type(db_conn, supplier_id, product_barcode, tmp_path, unit, ordered, wording):
+    import re
+    import shutil
+    import subprocess
+    from utils.po_pdf import generate_po_pdf
+    if not shutil.which('pdftotext'):
+        pytest.skip('pdftotext not installed')
+    po_id = po_ctrl.create_po(supplier_id)
+    po_ctrl.add_po_line(po_id, product_barcode, 'Test Product', ordered, unit_cost=2.0, pack_qty=12,
+                        buy_unit=unit)
+    out = str(tmp_path / 'po.pdf')
+    generate_po_pdf(po_id, out)
+    text = subprocess.run(['pdftotext', '-layout', out, '-'], capture_output=True, text=True).stdout
+    row = next(l for l in text.splitlines() if 'Test Product' in l)
+    assert re.search(rf"(?<![\w]){re.escape(wording)}(?![\w])", row), row
+
+
+@pytest.mark.parametrize("unit, pack, ordered, wording", [
+    ("-", 1, 1, "1 Each"), ("-", 1, 4, "4 Each"), ("Each", 1, 2, "2 Each"), ("Carton", 1, 1, "1 Carton")])
+def test_pdf_says_each_for_a_single_item_with_no_unit_type(
+        db_conn, supplier_id, product_barcode, tmp_path, unit, pack, ordered, wording):
+    import shutil
+    import subprocess
+    from utils.po_pdf import generate_po_pdf
+    if not shutil.which('pdftotext'):
+        pytest.skip('pdftotext not installed')
+    po_id = po_ctrl.create_po(supplier_id)
+    po_ctrl.add_po_line(po_id, product_barcode, 'Test Product', ordered, unit_cost=2.0, pack_qty=pack,
+                        buy_unit=unit)
+    out = str(tmp_path / 'po.pdf')
+    generate_po_pdf(po_id, out)
+    text = subprocess.run(['pdftotext', '-layout', out, '-'], capture_output=True, text=True).stdout
+    assert wording in next(l for l in text.splitlines() if 'Test Product' in l)
+
+
+def test_pdf_leaves_a_pack_with_no_unit_type_as_a_plain_count(db_conn, supplier_id, product_barcode, tmp_path):
+    """Two packs of 12 with no unit type must not read as '2 Each'."""
+    import shutil
+    import subprocess
+    from utils.po_pdf import generate_po_pdf
+    if not shutil.which('pdftotext'):
+        pytest.skip('pdftotext not installed')
+    po_id = po_ctrl.create_po(supplier_id)
+    po_ctrl.add_po_line(po_id, product_barcode, 'Test Product', 2, unit_cost=2.0, pack_qty=12, buy_unit='-')
+    out = str(tmp_path / 'po.pdf')
+    generate_po_pdf(po_id, out)
+    text = subprocess.run(['pdftotext', '-layout', out, '-'], capture_output=True, text=True).stdout
+    assert 'Each' not in next(l for l in text.splitlines() if 'Test Product' in l)
+
+
+class TestPack:
+    def test_pack_is_offered_and_recognised(self):
+        from config.constants import BUY_UNITS
+        assert "Pack" in BUY_UNITS and len(BUY_UNITS) == len(set(BUY_UNITS))
+        assert normalise(" pack ") == "Pack"
+
+    def test_wording_and_size(self):
+        assert (count_text(1, "Pack"), count_text(3, "Pack")) == ("1 Pack", "3 Packs")
+        assert describe("Pack", 6, "ea") == "Pack (6 ea)" and fixed_size("Pack") is None
+
+    def test_a_pack_is_a_real_unit_type_not_a_single_item(self):
+        from utils.buy_unit import is_plain
+        assert not is_plain("Pack")
+

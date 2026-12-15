@@ -2,7 +2,7 @@
 (12 each, 300 kg). Only the wording and, for dec measures, the size differ:
 stock and cost are always worked out from the contents."""
 from config.constants import (BUY_UNITS, BUY_UNIT_FIXED_SIZE, BUY_UNIT_PLURALS, DEFAULT_BUY_UNIT,
-                              NO_BUY_UNIT)
+                              NO_BUY_UNIT, SINGLE_ITEM_BUY_UNITS)
 from utils.quantity import as_qty
 
 
@@ -28,8 +28,8 @@ def shown(buy_unit) -> str:
 
 
 def is_plain(buy_unit) -> bool:
-    """Carton (the default) or none: a pack of 1 is then just a single item."""
-    return normalise(buy_unit) in (DEFAULT_BUY_UNIT, NO_BUY_UNIT)
+    """Carton (the default), Each or none: a pack of 1 is then just a single item."""
+    return normalise(buy_unit) in SINGLE_ITEM_BUY_UNITS
 
 
 def plural(buy_unit, count) -> str:
