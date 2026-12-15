@@ -367,7 +367,9 @@ class InvoiceDetail(BaseView):
         self.lbl_balance.setText(f"Balance: ${balance:.2f}")
 
     def _add_line(self):
-        if not self._id:
+        # The button is disabled for finalised invoices, but the Ctrl+Enter
+        # shortcut calls this directly, so it must refuse too.
+        if not self._id or not self._inv or self._inv['status'] != 'DRAFT':
             return
         dlg = _LineDialog(parent=self)
         if dlg.exec() == QDialog.DialogCode.Accepted:

@@ -553,6 +553,10 @@ class UsersScreen(QWidget):
             if reply != QMessageBox.StandardButton.Yes:
                 return
 
-        user_ctrl.set_active(uid, going_active)
+        try:
+            user_ctrl.set_active(uid, going_active)
+        except ValueError as e:
+            QMessageBox.warning(self, "Cannot Deactivate", str(e))
+            return
         self._load_users()
         self._load_signin()

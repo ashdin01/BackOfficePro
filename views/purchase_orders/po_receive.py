@@ -594,8 +594,10 @@ class POReceive(BaseView):
         qty_input.setValue(as_qty(counted))
         if is_kg:
             qty_input.setSuffix(" kg")
-        qty_input.setToolTip(("Actual weight received now (kg)" if is_kg else "Units received now")
-                             + (" (prefilled from mobile count)" if counted else ""))
+        base_tip = (("Actual weight received now (kg)" if is_kg else "Units received now")
+                    + (" (prefilled from mobile count)" if counted else ""))
+        qty_input.setToolTip(base_tip)
+        qty_input.setProperty("base_tip", base_tip)     # restored when no longer over-receiving
         self.table.setCellWidget(r, 5, qty_input)
 
         # ── Col 6: Weight (kg) — weighed items only ──────────────
@@ -647,7 +649,7 @@ class POReceive(BaseView):
         cb_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
         cb_lay.setContentsMargins(0, 0, 0, 0)
         self.table.setCellWidget(r, 9, cb_container)
-        promo_cb.stateChanged.connect(lambda _, row=r: self._refresh_promo_colour(row))
+        promo_cb.stateChanged.connect(lambda _, row=r: self._on_promo_toggled(row))
 
         # ── Col 12: Use-By date — optional, per batch ────────────
         use_by_cb = QCheckBox("Track")
@@ -728,6 +730,10 @@ class POReceive(BaseView):
         ))
         self._refresh_line(r)
 
+    def _on_promo_toggled(self, row):
+        self._refresh_promo_colour(row)
+        self._update_total()        # the "includes $x promo" note depends on it
+
     def _refresh_promo_colour(self, row):
         cb = self._inputs[row][4] if row < len(self._inputs) else None
         is_promo = cb and cb.isChecked()
@@ -796,7 +802,7 @@ class POReceive(BaseView):
             )
         else:
             qty_input.setStyleSheet("")
-            qty_input.setToolTip("Units received now")
+            qty_input.setToolTip(qty_input.property("base_tip") or "Units received now")
 
     def _update_total(self):
         total_inc = 0.0

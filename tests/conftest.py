@@ -10,6 +10,24 @@ import pytest
 from database.schema import SCHEMA
 
 
+def _multimedia_loads() -> bool:
+    try:
+        import PyQt6.QtMultimedia  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def pytest_collection_modifyitems(config, items):
+    """Skip tests marked `audio` where QtMultimedia cannot load (a bare CI runner)."""
+    if _multimedia_loads():
+        return
+    skip = pytest.mark.skip(reason="QtMultimedia cannot load here (audio libraries missing)")
+    for item in items:
+        if "audio" in item.keywords:
+            item.add_marker(skip)
+
+
 # ── Core DB fixture ───────────────────────────────────────────────────────────
 
 @pytest.fixture(autouse=True)

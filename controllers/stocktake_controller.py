@@ -32,6 +32,11 @@ def upsert_count(session_id, barcode, qty) -> None:
     return stocktake_model.upsert_count(session_id, barcode, qty)
 
 
+def set_count(session_id, barcode, qty) -> None:
+    """Replace a line's counted quantity (rather than adding to it)."""
+    return stocktake_model.set_count(session_id, barcode, qty)
+
+
 def delete_count(count_id) -> None:
     return stocktake_model.delete_count(count_id)
 

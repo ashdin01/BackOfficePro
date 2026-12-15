@@ -138,8 +138,11 @@ def update(user_id: int, username: str, full_name: str, role: str, *,
     from database.audit_context import get_user
     with db_conn() as conn:
         old = conn.execute(
-            "SELECT username, full_name, role FROM users WHERE id=?", (user_id,)
+            "SELECT username, full_name, role, active FROM users WHERE id=?", (user_id,)
         ).fetchone()
+        if (old and old['role'] == 'ADMIN' and role != 'ADMIN' and old['active']
+                and _other_active_admins(conn, user_id) == 0):
+            raise ValueError(LAST_ADMIN_MESSAGE)
         if not old or old['username'] != username:
             _check_cross_store_conflict(username)
         conn.execute(
@@ -149,7 +152,7 @@ def update(user_id: int, username: str, full_name: str, role: str, *,
         )
         if old:
             record_changes(conn, 'user', username,
-                           dict(old),
+                           {k: old[k] for k in ('username', 'full_name', 'role')},
                            {'username': username, 'full_name': full_name, 'role': role},
                            get_user())
         conn.commit()
@@ -175,14 +178,27 @@ def get_expiring_rsa_certs(days: int = None):
         return [dict(r) for r in rows]
 
 
+def _other_active_admins(conn, user_id: int) -> int:
+    return conn.execute(
+        "SELECT COUNT(*) FROM users WHERE role='ADMIN' AND active=1 AND id<>?", (user_id,)
+    ).fetchone()[0]
+
+
+LAST_ADMIN_MESSAGE = ("This is the only active Admin. Make another user an Admin first, "
+                      "or nobody will be able to open Settings or manage users.")
+
+
 def set_active(user_id: int, active: bool):
     from models.audit_log import record_changes
     from database.audit_context import get_user
     new_val = 1 if active else 0
     with db_conn() as conn:
         old = conn.execute(
-            "SELECT username, active FROM users WHERE id=?", (user_id,)
+            "SELECT username, role, active FROM users WHERE id=?", (user_id,)
         ).fetchone()
+        if (old and not active and old['active'] and old['role'] == 'ADMIN'
+                and _other_active_admins(conn, user_id) == 0):
+            raise ValueError(LAST_ADMIN_MESSAGE)
         conn.execute("UPDATE users SET active=? WHERE id=?", (new_val, user_id))
         if old:
             record_changes(conn, 'user', old['username'],

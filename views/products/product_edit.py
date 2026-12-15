@@ -908,7 +908,7 @@ class ProductEdit(KeyboardMixin, QWidget):
                 tbl.insertRow(r)
                 tbl.setItem(r, 0, QTableWidgetItem(row['po_number']))
                 tbl.setItem(r, 1, QTableWidgetItem(row['supplier_name']))
-                qty_item = QTableWidgetItem(str(row['qty_units']))
+                qty_item = QTableWidgetItem(str(as_qty(row['qty_units'])))
                 qty_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 tbl.setItem(r, 2, qty_item)
                 status_item = QTableWidgetItem(row['status'])

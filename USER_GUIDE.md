@@ -60,6 +60,8 @@ The left sidebar lists all main sections. Click a button or use the keyboard sho
 
 The sidebar also shows your logged-in name and role, a **Lock** button to return to the login screen, backup controls, and a Settings button (Admin/Manager only).
 
+**Automatic lock:** after 30 minutes with no mouse or keyboard use, BackOfficePro locks itself and returns to the login screen, the same as pressing **Lock**. Any open dialog is dismissed and other open windows (a purchase order, a product) are hidden. If the same person signs back in they come back exactly as left; if someone else signs in those windows are closed. Anything typed into a dialog that was open and not saved is lost.
+
 ---
 
 ## Home Dashboard

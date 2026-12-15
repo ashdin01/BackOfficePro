@@ -95,6 +95,10 @@ BUY_UNIT_PLURALS = {'Box': 'Boxes', 'Bunch': 'Bunches'}
 DEFAULT_BUY_UNIT = 'Carton'
 
 # Gross profit thresholds (percentage)
+# Lock the app and return to the login screen after this long with no activity.
+# 0 turns the automatic lock off.
+IDLE_LOCK_MINUTES = 30
+
 GP_WARN_THRESHOLD = 30.0   # at or above → good (green)
 GP_BAD_THRESHOLD  = 15.0   # below this  → bad  (red); between → warning (orange)
 

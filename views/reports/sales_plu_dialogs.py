@@ -237,6 +237,7 @@ class _AddProductDialog(QDialog):
                 department_id=self.f_dept.currentData(),
                 supplier_id=self.f_supplier.currentData(),
                 brand=self.f_brand.text().strip(),
+                plu=self.f_plu.text().strip(),
                 base_sku=self.f_sku.text().strip(),
                 unit=self.f_unit_type.currentText(),
                 pack_qty=self.f_upc.value() or 1,

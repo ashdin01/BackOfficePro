@@ -115,6 +115,9 @@ class ReconSession(BaseView):
         self._render_txns()
         self._render_invoices(highlight_amount=None)
         self._update_summary()
+        # The selected row may have just changed status (matched, ignored, undone),
+        # which selection signals do not report, so bring the buttons up to date.
+        self._on_txn_selected()
 
     def _render_txns(self):
         self.txn_table.setRowCount(len(self._txns))

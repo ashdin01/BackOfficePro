@@ -30,6 +30,15 @@ class MainWindow(QMainWindow):
             self._start_api_watchdog()
         self._run_auto_plu_map()
         self._start_backup_scheduler()
+        self._start_idle_lock()
+
+    def _start_idle_lock(self):
+        """Lock automatically after IDLE_LOCK_MINUTES with no mouse or keyboard use."""
+        from config.constants import IDLE_LOCK_MINUTES
+        from utils.idle_lock import IdleLock
+        self._idle_lock = IdleLock(IDLE_LOCK_MINUTES * 60, parent=self)
+        self._idle_lock.idle.connect(lambda: self._lock(reason="inactivity"))
+        self._idle_lock.start()
 
     def _start_api_watchdog(self):
         """Poll the API server thread every 15 s and update the sidebar badge."""
@@ -211,7 +220,7 @@ class MainWindow(QMainWindow):
             f"QPushButton{{background:{styles.CLR_BG};color:{styles.CLR_MUTED};"
             f"border:1px solid {styles.CLR_BORDER};border-radius:4px;font-size:10px;}}"
             f"QPushButton:hover{{color:{styles.CLR_TEXT};border-color:{styles.CLR_MUTED};}}")
-        logout_btn.clicked.connect(self._lock)
+        logout_btn.clicked.connect(lambda: self._lock())
         sidebar_layout.addWidget(logout_btn)
 
         main_layout.addWidget(sidebar)
@@ -287,16 +296,46 @@ class MainWindow(QMainWindow):
         self._settings_win = SettingsHub()
         self._settings_win.show()
 
-    def _lock(self):
-        """Lock the app and return to login screen."""
+    def _lock(self, reason="manual"):
+        """Lock the app and return to the login screen.
+
+        Everything the signed-in person had open goes out of sight, because the
+        login screen must be the only thing on show: open dialogs are dismissed
+        (a modal one would block the login window) and other windows are hidden.
+        The same person signing back in gets their windows back; anyone else
+        has them closed.
+        """
+        import logging
+        from PyQt6.QtWidgets import QDialog
         from views.login_screen import LoginScreen
+        logging.info("App locked (%s) for %s", reason, self.current_user.get('username'))
+        self._idle_lock.stop()
+
+        modal = QApplication.activeModalWidget()
+        while modal is not None:
+            modal.reject() if isinstance(modal, QDialog) else modal.close()
+            nxt = QApplication.activeModalWidget()
+            if nxt is modal:          # would not go away; do not loop forever
+                modal.hide()
+                break
+            modal = nxt
+
+        hidden = [w for w in QApplication.topLevelWidgets() if w is not self and w.isVisible()]
+        for w in hidden:
+            w.hide()
         self.hide()
+        locked_user = self.current_user.get('username')
 
         def on_relogin(user):
             from database.audit_context import set_context
             set_context(user.get('username', ''), 'UI')
             login_win.hide()
             self.current_user = user
+            for w in hidden:
+                if user.get('username') == locked_user:
+                    w.show()
+                else:
+                    w.close()
             # Stop timers on the HomeScreen before the widget is replaced,
             # so they don't fire after the old screen is orphaned.
             if hasattr(self, 'screens') and self.screens:
@@ -307,8 +346,10 @@ class MainWindow(QMainWindow):
                         t.stop()
             self._build_ui()
             self.show()
+            self._idle_lock.start()
 
         login_win = LoginScreen(on_login=on_relogin)
+        self._login_win = login_win
         login_win.show()
 
     def _on_stock_changed(self):

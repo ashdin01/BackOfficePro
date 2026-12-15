@@ -353,7 +353,7 @@ class StocktakeSession(BaseView):
         QShortcut(QKeySequence("Escape"), dlg, dlg.reject)
         inp.setFocus()
         if dlg.exec() and result[0]:
-            stocktake_ctrl.upsert_count(self.session_id, barcode, int(inp.value()))
+            stocktake_ctrl.set_count(self.session_id, barcode, inp.value())
             self.load()
 
     def _remove_line(self):

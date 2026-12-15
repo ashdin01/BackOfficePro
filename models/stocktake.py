@@ -98,6 +98,28 @@ def upsert_count(session_id, barcode, qty):
         conn.commit()
 
 
+def set_count(session_id, barcode, qty):
+    """Replace the counted quantity for a barcode (the Edit Count action).
+
+    upsert_count adds to what is already counted; correcting a count must not.
+    Raises ValueError if the session does not exist or is already CLOSED.
+    """
+    with db_conn() as conn:
+        sess = conn.execute(
+            "SELECT status FROM stocktake_sessions WHERE id=?", (session_id,)
+        ).fetchone()
+        if not sess or sess['status'] != 'OPEN':
+            raise ValueError(f"Stocktake session {session_id} is not open")
+        conn.execute("""
+            INSERT INTO stocktake_counts (session_id, barcode, counted_qty)
+            VALUES (?, ?, ?)
+            ON CONFLICT(session_id, barcode) DO UPDATE SET
+                counted_qty = excluded.counted_qty,
+                scanned_at  = CURRENT_TIMESTAMP
+        """, (session_id, barcode, qty))
+        conn.commit()
+
+
 def get_count_for_barcode(session_id, barcode):
     """Return the current counted_qty for a barcode in this session, or 0.0."""
     with db_conn() as conn:
