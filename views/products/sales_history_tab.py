@@ -111,8 +111,8 @@ class SalesHistoryTab(QWidget):
         layout.addWidget(self.summary)
 
         self.table = QTableWidget()
-        self.table.setColumnCount(4)
-        self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.table.setColumnCount(5)
+        self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
         self.table.setColumnWidth(0, 140)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)
@@ -141,12 +141,17 @@ class SalesHistoryTab(QWidget):
                 f"Best {group} {_fmt(best, unit)}   ·   ${data['dollars']:,.2f}")
 
         heading = {"day": "Date", "week": "Week starting", "month": "Month"}[group]
-        self.table.setHorizontalHeaderLabels([heading, f"Sold ({unit})", "Sales $", "Note"])
+        self.table.setHorizontalHeaderLabels(
+            [heading, f"Sold ({unit})", "Sales $", f"Average per {unit.rstrip('s')}", "Note"])
         self.table.setRowCount(0)
         for per in reversed(periods):
             r = self.table.rowCount()
             self.table.insertRow(r)
             start = per["start"].strftime("%b %Y" if group == "month" else "%d %b %Y")
+            average = f"${per['dollars'] / per['qty']:,.2f}" if per["qty"] > 0 else "—"
             for col, text in enumerate(
-                    [start, _fmt(per["qty"], unit), f"${per['dollars']:,.2f}", _note(per)]):
-                self.table.setItem(r, col, QTableWidgetItem(text))
+                    [start, _fmt(per["qty"], unit), f"${per['dollars']:,.2f}", average, _note(per)]):
+                item = QTableWidgetItem(text)
+                if col in (3,):
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                self.table.setItem(r, col, item)

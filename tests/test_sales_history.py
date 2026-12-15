@@ -120,3 +120,17 @@ def test_dialog_has_both_tabs(qtbot, mapped, db_conn):
     tab.grab()  # paints the chart
     assert tab.table.item(0, 1).text() == "2"
     assert "Total 2 units" in tab.summary.text()
+
+
+@pytest.mark.parametrize("weighed, header, average", [(False, "Average per unit", "$2.50"),
+                                                      (True, "Average per kg", "$4.00")])
+def test_average_price_column(qtbot, mapped, db_conn, weighed, header, average):
+    from views.products.sales_history_tab import SalesHistoryTab
+    db_conn.execute("UPDATE products SET variable_weight=? WHERE barcode=?", (int(weighed), mapped))
+    db_conn.execute("INSERT INTO sales_daily (sale_date, plu, quantity, weight_kg, sales_dollars)"
+                    " VALUES (?, '101', 2, 1.25, 5)", (date.today().isoformat(),))
+    db_conn.commit()
+    tab = SalesHistoryTab(mapped)
+    qtbot.addWidget(tab)
+    assert tab.table.horizontalHeaderItem(3).text() == header
+    assert tab.table.item(0, 3).text() == average
