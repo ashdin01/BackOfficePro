@@ -1,10 +1,9 @@
 """Reorder recommendation and demand-forecast logic for purchase orders."""
-from utils.quantity import pack_size
+from utils.quantity import pack_size, as_qty
 import math
 from datetime import date, timedelta
 import models.po_lines as lines_model
 import models.sales_daily as sales_daily_model
-import models.plu_barcode_map as plu_map_model
 import models.product_queries as product_queries_model
 import models.supplier as supplier_model
 import models.stock_movements as stock_movements_model
@@ -151,22 +150,7 @@ def get_milk_order_recommendations(supplier_id) -> list[dict]:
 
     milk_on_order  = lines_model.get_on_order_units([p['barcode'] for p in products])
     barcodes       = [p['barcode'] for p in products]
-    barcode_to_plu = plu_map_model.get_plu_for_barcodes(barcodes)
-
-    # Fallback: use products.sku for any unmapped barcodes
-    for p in products:
-        if p['barcode'] not in barcode_to_plu:
-            sku = product_queries_model.get_sku(p['barcode'])
-            if sku:
-                barcode_to_plu[p['barcode']] = str(sku)
-
-    plu_sales: dict[str, float] = {}
-    if barcode_to_plu:
-        sales_map = sales_daily_model.get_sales_for_barcodes_range(barcodes, window_start, today)
-        for barcode, plu in barcode_to_plu.items():
-            qty = sales_map.get(barcode)
-            if qty is not None:
-                plu_sales[plu] = plu_sales.get(plu, 0.0) + float(qty)
+    sales_map = sales_daily_model.get_sales_for_barcodes_range(barcodes, window_start, today)
 
     ci_writeoffs = stock_movements_model.get_writeoff_qty_for_barcodes_range(
         barcodes, window_start, today, CI_WRITEOFF_TYPE
@@ -174,8 +158,7 @@ def get_milk_order_recommendations(supplier_id) -> list[dict]:
 
     recs = []
     for p in products:
-        plu             = barcode_to_plu.get(p['barcode'])
-        plu_qty         = plu_sales.get(plu, 0.0) if plu else 0.0
+        plu_qty         = float(sales_map.get(p['barcode']) or 0)
         ci_qty          = ci_writeoffs.get(p['barcode'], 0.0)
         total_sales     = plu_qty + ci_qty
         avg_daily       = total_sales / SALES_WINDOW
@@ -260,7 +243,7 @@ def auto_populate_po_lines(po_id, supplier_id) -> str:
             note = (
                 f"🥛 Milk forecast: avg {r['avg_daily']}/day × {r['cover_days']} days "
                 f"(delivery {delivery_str}, covering to {following_str} + {SAFETY_DAYS} day buffer)"
-                f"  |  SOH: {int(r['on_hand'])}{on_order_str}"
+                f"  |  SOH: {as_qty(r['on_hand'])}{on_order_str}"
                 f"  |  Projected at delivery: {r['projected_stock']}"
                 f"  |  {r['pack_qty']} × {r['pack_unit']}"
             )
@@ -374,7 +357,7 @@ def lookup_product_for_po(barcode, po_id, supplier_id, unit_mode) -> dict | None
             raise ValueError(f"not_linked:{po_name}")
 
     soh          = stock_model.get_by_barcode(barcode)
-    on_hand      = int(soh['quantity']) if soh else 0
+    on_hand      = as_qty(soh['quantity']) if soh else 0
     reorder_max  = int(product['reorder_max']) if product['reorder_max'] else 0
     # Prefer this supplier's own SKU/pack size over the product's default —
     # a product can be linked to multiple suppliers with different codes

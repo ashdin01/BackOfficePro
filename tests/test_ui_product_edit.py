@@ -489,7 +489,7 @@ class TestViewTransactionPopup:
         with patch.object(product_edit_view, '_view_transaction_popup') as mock_popup:
             product_edit_view._view_history()
             dlg = opened['dlg']
-            tbl = dlg.findChild(QTableWidget)
+            tbl = dlg.findChild(QTableWidget, "movements")
             assert tbl.item(0, 1).text() == "SALE"
             tbl.cellDoubleClicked.emit(0, 1)
             mock_popup.assert_called_once_with(dlg, 'RCPT-UI-002')
@@ -520,7 +520,7 @@ class TestViewTransactionPopup:
         with patch.object(product_edit_view, '_view_transaction_popup') as mock_popup:
             product_edit_view._view_history()
             dlg = opened['dlg']
-            tbl = dlg.findChild(QTableWidget)
+            tbl = dlg.findChild(QTableWidget, "movements")
             return_row = next(
                 r for r in range(tbl.rowCount()) if tbl.item(r, 1).text() == "RETURN"
             )

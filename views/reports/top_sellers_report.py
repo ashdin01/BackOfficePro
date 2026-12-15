@@ -14,6 +14,7 @@ import controllers.report_controller as report_ctrl
 from views.base_view import BaseView
 from utils.calculations import fy_bounds
 from utils.error_dialog import show_error
+from utils.quantity import as_qty, fmt_qty
 
 RIGHT  = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
 CENTER = Qt.AlignmentFlag.AlignCenter | Qt.AlignmentFlag.AlignVCenter
@@ -225,7 +226,7 @@ class TopSellersReport(BaseView):
             self.table.setItem(r, 1, _text_item(row['plu']))
             self.table.setItem(r, 2, _text_item(row['item']))
             self.table.setItem(r, 3, _text_item(row['department_name']))
-            self.table.setItem(r, 4, _num_item(f"{row['units']:,.0f}", row['units']))
+            self.table.setItem(r, 4, _num_item(fmt_qty(row['units'], commas=True), row['units']))
             kg = row['weight_kg']
             self.table.setItem(r, 5, _num_item(f"{kg:,.1f}" if kg else "—", kg))
             self.table.setItem(r, 6, _text_item("Yes" if row['sold_by_weight'] else "No", CENTER))
@@ -265,6 +266,6 @@ class TopSellersReport(BaseView):
                         "weight_kg", "sold_by_weight", "sales_dollars"])
             for i, r in enumerate(self._rows, start=1):
                 w.writerow([i, r['plu'], r['item'], r['department_name'],
-                            f"{r['units']:.0f}", f"{r['weight_kg']:.1f}",
+                            fmt_qty(r['units']), f"{r['weight_kg']:.1f}",
                             "Y" if r['sold_by_weight'] else "N",
                             f"{r['sales_dollars']:.2f}"])

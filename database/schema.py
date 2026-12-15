@@ -265,7 +265,9 @@ CREATE TABLE IF NOT EXISTS product_selling_units (
     unit_qty       REAL    NOT NULL DEFAULT 1 CHECK (unit_qty   > 0),  -- base units consumed per sale
     sell_price     REAL    NOT NULL DEFAULT 0 CHECK (sell_price >= 0),
     active         INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
-    created_at     DATETIME DEFAULT CURRENT_TIMESTAMP
+    created_at     DATETIME DEFAULT CURRENT_TIMESTAMP,
+    packaging_cost REAL    NOT NULL DEFAULT 0,         -- ex GST, per sale (tub, bag, label)
+    cost_note      TEXT    NOT NULL DEFAULT ''         -- what the extra cost is for
 );
 CREATE INDEX IF NOT EXISTS idx_selling_units_master  ON product_selling_units(master_barcode);
 CREATE INDEX IF NOT EXISTS idx_selling_units_barcode ON product_selling_units(barcode);

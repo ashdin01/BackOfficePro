@@ -7,6 +7,7 @@ from PyQt6.QtCore import Qt, QDate
 from PyQt6.QtGui import QColor
 import config.styles as styles
 import controllers.report_controller as report_ctrl
+from utils.quantity import fmt_qty
 from views.base_view import BaseView
 from datetime import date, timedelta
 from utils.calculations import week_bounds, fy_bounds
@@ -21,8 +22,8 @@ BARCODE_ROLE = Qt.ItemDataRole.UserRole
 class _NumItem(QTableWidgetItem):
     def __lt__(self, other):
         try:
-            return int(self.data(Qt.ItemDataRole.UserRole) or 0) < \
-                   int(other.data(Qt.ItemDataRole.UserRole) or 0)
+            return float(self.data(Qt.ItemDataRole.UserRole) or 0) < \
+                   float(other.data(Qt.ItemDataRole.UserRole) or 0)
         except (TypeError, ValueError):
             return self.text() < other.text()
 
@@ -38,8 +39,8 @@ def _text_item(text, align=LEFT, bold=False, color=None):
     return i
 
 
-def _num_item(value: int, align=RIGHT, bold=False, color=None):
-    i = _NumItem("—" if value == 0 else f"{value:,}")
+def _num_item(value: float, align=RIGHT, bold=False, color=None):
+    i = _NumItem("—" if value == 0 else fmt_qty(value, commas=True))
     i.setData(Qt.ItemDataRole.UserRole, value)
     i.setTextAlignment(align)
     i.setFlags(i.flags() & ~Qt.ItemFlag.ItemIsEditable)

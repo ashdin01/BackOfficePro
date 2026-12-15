@@ -16,6 +16,7 @@ import controllers.product_controller as product_ctrl
 import config.styles as styles
 import csv
 import os
+from utils.quantity import as_qty
 
 
 class _SearchEscapeFilter(QObject):
@@ -175,12 +176,13 @@ class ProductList(KeyboardMixin, BaseView):
         self.table.setSortingEnabled(False)
         self.table.setRowCount(0)
         inactive_with_stock = 0
+        unit_costings = product_ctrl.get_selling_unit_costings()
         for row in rows:
             r = self.table.rowCount()
             self.table.insertRow(r)
             is_active   = bool(row['active'])
             soh         = product_ctrl.get_soh_by_barcode(row["barcode"])
-            soh_qty     = int(soh["quantity"]) if soh else 0
+            soh_qty     = as_qty(soh["quantity"]) if soh else 0
             is_warning  = not is_active and soh_qty != 0
             is_temp     = str(row['barcode']).startswith('TEMP-')
             if is_warning:
@@ -204,11 +206,15 @@ class ProductList(KeyboardMixin, BaseView):
             self.table.setItem(r, 5,  QTableWidgetItem(row['group_name'] or ''))
             self.table.setItem(r, 6,  QTableWidgetItem(row['supplier_name'] or ''))
             self.table.setItem(r, 7,  QTableWidgetItem(row['unit'] or ''))
-            self.table.setItem(r, 8,  NumItem(f"${row['sell_price']:.2f}"))
-            tax_rate = row['tax_rate'] or 0
-            cost_inc_tax = amount_inc_from_ex(row['cost_price'], tax_rate)
+            sell, cost, tax_rate = row['sell_price'], row['cost_price'], row['tax_rate'] or 0
+            unit = unit_costings.get(row['barcode'])
+            if unit:     # a half, pack etc. is priced and costed as a selling unit
+                sell = unit['sell_price'] or sell
+                cost, tax_rate = unit['cost_price'], unit['tax_rate'] or 0
+            self.table.setItem(r, 8,  NumItem(f"${sell:.2f}"))
+            cost_inc_tax = amount_inc_from_ex(cost, tax_rate)
             self.table.setItem(r, 9,  NumItem(f"${cost_inc_tax:.2f}"))
-            gp = product_ctrl.calculate_gross_profit(row['sell_price'], row['cost_price'], tax_rate)
+            gp = product_ctrl.calculate_gross_profit(sell, cost, tax_rate)
             if gp is None:
                 gp_item = NumItem("--")
                 gp_item.setForeground(QColor(styles.CLR_GP_NONE))

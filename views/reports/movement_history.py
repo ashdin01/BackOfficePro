@@ -24,6 +24,7 @@ class NumItem(QTableWidgetItem):
 
 import csv
 from utils.dates import local_timestamp
+from utils.quantity import as_qty, fmt_qty
 
 
 class MovementHistoryReport(BaseView):
@@ -129,7 +130,7 @@ class MovementHistoryReport(BaseView):
             self.table.setItem(r, 3, type_item)
 
             qty = row['quantity']
-            qty_item = NumItem(f"{'+' if qty > 0 else ''}{qty:.0f}")
+            qty_item = NumItem(fmt_qty(qty, signed=True))
             qty_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             qty_item.setForeground(
                 QColor("green") if qty > 0 else

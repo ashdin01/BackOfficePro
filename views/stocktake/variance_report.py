@@ -12,6 +12,7 @@ import controllers.stocktake_controller as stocktake_ctrl
 import config.styles as styles
 import csv
 import os
+from utils.quantity import as_qty, fmt_qty
 
 
 class VarianceReport(BaseView):
@@ -145,12 +146,12 @@ class VarianceReport(BaseView):
             self.table.setItem(r, 1, QTableWidgetItem(c['description']))
             self.table.setItem(r, 2, QTableWidgetItem(c['dept_name'] or ''))
 
-            soh_item = QTableWidgetItem(f"{soh:.0f}")
+            soh_item = QTableWidgetItem(fmt_qty(soh))
             soh_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.table.setItem(r, 3, soh_item)
 
             if counted is not None:
-                cnt_item = QTableWidgetItem(f"{counted:.0f}")
+                cnt_item = QTableWidgetItem(fmt_qty(counted))
             else:
                 cnt_item = QTableWidgetItem("—")
                 cnt_item.setForeground(QColor(styles.CLR_MUTED))
@@ -158,7 +159,7 @@ class VarianceReport(BaseView):
             self.table.setItem(r, 4, cnt_item)
 
             if variance is not None:
-                var_item = QTableWidgetItem(f"{variance:+.0f}")
+                var_item = QTableWidgetItem(fmt_qty(variance, signed=True))
                 var_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 if variance > 0:
                     var_item.setForeground(QColor(styles.CLR_SUCCESS_ALT))
@@ -204,7 +205,7 @@ class VarianceReport(BaseView):
             f"Total Products: {total_lines}  |  "
             f"Counted: {counted_lines}  |  "
             f"Not Counted: {not_counted}  |  "
-            f"Variance Units: {variance_units:+.0f}  |  "
+            f"Variance Units: {fmt_qty(variance_units, signed=True)}  |  "
             f"Variance Value: {sign}${variance_cost:.2f}  |  "
             f"<b style='color:{styles.CLR_DANGER_ALT}'>Shrinkage: ${shrinkage_cost:.2f}</b>"
         )

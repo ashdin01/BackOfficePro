@@ -12,6 +12,7 @@ also shows the original sale it refunds.
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QTableWidget,
     QTableWidgetItem, QHeaderView, QLabel, QComboBox, QPushButton, QMessageBox,
+    QTabWidget, QWidget,
 )
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QShortcut, QKeySequence, QColor
@@ -19,13 +20,20 @@ import config.styles as styles
 import controllers.product_controller as product_controller
 from utils.error_dialog import show_error
 from utils.dates import local_timestamp
+from views.products.sales_history_tab import SalesHistoryTab
+from utils.quantity import as_qty, fmt_qty
 
 
 def show_movement_history_dialog(parent, barcode, on_view_receipt):
     dlg = QDialog(parent)
     dlg.setWindowTitle(f"Movement History — {barcode}")
-    dlg.setMinimumSize(820, 500)
-    layout = QVBoxLayout(dlg)
+    dlg.setMinimumSize(820, 600)
+    outer = QVBoxLayout(dlg)
+    tabs = QTabWidget()
+    outer.addWidget(tabs)
+    movements = QWidget()
+    tabs.addTab(movements, "Movements")
+    layout = QVBoxLayout(movements)
 
     filter_row = QHBoxLayout()
     filter_row.addWidget(QLabel("Type:"))
@@ -43,6 +51,7 @@ def show_movement_history_dialog(parent, barcode, on_view_receipt):
     layout.addLayout(filter_row)
 
     tbl = QTableWidget()
+    tbl.setObjectName("movements")
     tbl.setColumnCount(6)
     tbl.setHorizontalHeaderLabels(["Date/Time", "Type", "Qty", "Balance", "Reference", "Notes"])
     hdr = tbl.horizontalHeader()
@@ -98,7 +107,7 @@ def show_movement_history_dialog(parent, barcode, on_view_receipt):
                 type_item.setForeground(QColor("steelblue"))
             tbl.setItem(r, 1, type_item)
 
-            qty_item = QTableWidgetItem(f"{'+' if qty > 0 else ''}{qty:.0f}")
+            qty_item = QTableWidgetItem(fmt_qty(qty, signed=True))
             qty_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             qty_item.setForeground(
                 QColor(styles.CLR_SUCCESS_ALT) if qty > 0 else
@@ -107,7 +116,7 @@ def show_movement_history_dialog(parent, barcode, on_view_receipt):
             )
             tbl.setItem(r, 2, qty_item)
 
-            bal_item = QTableWidgetItem(f"{bal:.0f}")
+            bal_item = QTableWidgetItem(fmt_qty(bal))
             bal_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             bal_item.setForeground(
                 QColor(styles.CLR_SUCCESS_ALT) if bal > 0 else
@@ -128,7 +137,8 @@ def show_movement_history_dialog(parent, barcode, on_view_receipt):
     close_btn = QPushButton("Close  [Esc]")
     close_btn.clicked.connect(dlg.accept)
     btn_row.addWidget(close_btn)
-    layout.addLayout(btn_row)
+    outer.addLayout(btn_row)
+    tabs.addTab(SalesHistoryTab(barcode), "Sales over time")
 
     QShortcut(QKeySequence("Escape"), dlg, dlg.accept)
     dlg.exec()

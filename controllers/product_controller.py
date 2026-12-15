@@ -1,6 +1,8 @@
 from utils.quantity import pack_size
+from utils.dates import local_timestamp
 import logging
 import os
+import re
 import models.label_format as label_format_model
 import models.product as product_model
 import models.product_plu as product_plu_model
@@ -15,6 +17,8 @@ import models.po_lines as po_lines_model
 import models.group as group_model
 import models.product_batches as product_batches_model
 import models.sales_daily as sales_daily_model
+
+_IMPORTED_SALE = re.compile(r"SALE-(\d{4}-\d{2}-\d{2})-")
 
 
 def update_cost_price(barcode, cost) -> None:
@@ -125,6 +129,9 @@ def save_product(barcode, description, brand, plu, supplier_sku, pack_qty, pack_
         country_of_origin=(country_of_origin or '').strip(),
     )
     ps_model.save_for_barcode(barcode, product_suppliers)
+    # Changing a part's price on its own page changes the selling unit too.
+    if selling_units_model.get_price(barcode) not in (None, sell_price):
+        selling_units_model.set_price(barcode, sell_price)
 
 
 def get_label_formats() -> list[dict]:
@@ -191,7 +198,18 @@ def get_movement_history(barcode, move_type=None) -> list[dict]:
     rows = [dict(r) for r in movements_model.get_by_barcode(barcode, move_type)]
     if move_type in (None, "ALL", "PRICE_CHANGE"):
         rows.extend(_price_change_rows(barcode))
-        rows.sort(key=lambda r: str(r["created_at"]), reverse=True)
+
+    # Imported sales carry the sale date in their reference; created_at is only
+    # when the file was imported. A day's sales sort after its other movements.
+    sort_keys = {}
+    for row in rows:
+        sold = _IMPORTED_SALE.match(row["reference"] or "")
+        if row["movement_type"] == "SALE" and sold:
+            row["created_at"] = sold.group(1)
+            sort_keys[id(row)] = f"{sold.group(1)} 23:59:59"
+        else:
+            sort_keys[id(row)] = local_timestamp(row["created_at"])
+    rows.sort(key=lambda r: sort_keys[id(r)], reverse=True)
     return rows
 
 
@@ -322,14 +340,52 @@ def get_selling_unit_by_id(su_id) -> dict | None:
     return selling_units_model.get_by_id(su_id)
 
 
-def add_selling_unit(master_barcode, barcode, plu, label, unit_qty, sell_price) -> None:
+def find_product_to_link(master_barcode, barcode, plu) -> dict | None:
+    """The existing product a new selling unit refers to, by barcode else PLU."""
+    if not barcode and str(plu or '').isdigit():
+        barcode = plu_map_model.find_barcode_by_plu(int(plu))
+    if not barcode or barcode == master_barcode:
+        return None
+    row = product_model.get_by_barcode(barcode)
+    return dict(row) if row else None
+
+
+def add_selling_unit(master_barcode, barcode, plu, label, unit_qty, sell_price,
+                     packaging_cost=0, cost_note='') -> None:
     """Insert a new selling unit row."""
-    selling_units_model.add(master_barcode, barcode, plu, label, unit_qty, sell_price)
+    if not barcode:
+        # Sales are matched to a selling unit through its barcode, so take the
+        # barcode of the existing product that owns this PLU.
+        found = find_product_to_link(master_barcode, '', plu)
+        barcode = found['barcode'] if found else None
+    if barcode == master_barcode:
+        raise ValueError("A product cannot be a selling unit of itself")
+    selling_units_model.add(master_barcode, barcode, plu, label, unit_qty, sell_price,
+                            packaging_cost, cost_note)
+    _price_linked_product(barcode, sell_price)
 
 
-def update_selling_unit(su_id, label, unit_qty, plu, barcode, sell_price) -> None:
+def get_selling_unit_costing(barcode) -> dict | None:
+    return selling_units_model.get_costing(barcode)
+
+
+def _price_linked_product(barcode, sell_price) -> None:
+    """A selling unit that is also a product (a half, say) charges the price set
+    on the selling unit, so the product's own price follows it."""
+    if barcode and sell_price and sell_price > 0:
+        product_model.update_sell_price(barcode, sell_price)
+
+
+def get_selling_unit_costings() -> dict:
+    return selling_units_model.get_all_costings()
+
+
+def update_selling_unit(su_id, label, unit_qty, plu, barcode, sell_price,
+                        packaging_cost=0, cost_note='') -> None:
     """Update label, qty, PLU, barcode and price on a selling unit row."""
-    selling_units_model.update(su_id, label, unit_qty, plu, barcode, sell_price)
+    selling_units_model.update(su_id, label, unit_qty, plu, barcode, sell_price,
+                               packaging_cost, cost_note)
+    _price_linked_product(barcode, sell_price)
 
 
 def delete_selling_unit(su_id) -> None:

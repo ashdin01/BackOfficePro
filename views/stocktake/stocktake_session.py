@@ -66,10 +66,9 @@ class StocktakeSession(BaseView):
         self.scan_input.returnPressed.connect(self._on_scan)
         scan_row.addWidget(self.scan_input)
 
-        self.qty_input = QDoubleSpinBox()
+        self.qty_input = QtySpinBox()
         self.qty_input.setMinimum(0)
         self.qty_input.setMaximum(999999)
-        self.qty_input.setDecimals(0)
         self.qty_input.setValue(1)
         self.qty_input.setFixedHeight(36)
         self.qty_input.setFixedWidth(100)
@@ -190,15 +189,15 @@ class StocktakeSession(BaseView):
             self.table.setItem(r, 1, QTableWidgetItem(c['description']))
             self.table.setItem(r, 2, QTableWidgetItem(c['dept_name'] or ''))
 
-            soh_item = QTableWidgetItem(f"{soh:.0f}")
+            soh_item = QTableWidgetItem(fmt_qty(soh))
             soh_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.table.setItem(r, 3, soh_item)
 
-            counted_item = QTableWidgetItem(f"{counted:.0f}")
+            counted_item = QTableWidgetItem(fmt_qty(counted))
             counted_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.table.setItem(r, 4, counted_item)
 
-            var_item = QTableWidgetItem(f"{variance:+.0f}")
+            var_item = QTableWidgetItem(fmt_qty(variance, signed=True))
             var_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             if variance > 0:
                 var_item.setForeground(Qt.GlobalColor.green)
@@ -211,7 +210,7 @@ class StocktakeSession(BaseView):
 
         sign = "+" if total_variance >= 0 else ""
         self.summary_label.setText(
-            f"<b>Lines: {total_lines}  |  Total Variance: {sign}{total_variance:.0f} units</b>"
+            f"<b>Lines: {total_lines}  |  Total Variance: {sign}{fmt_qty(total_variance)} units</b>"
         )
 
         if keep_focus:
@@ -287,7 +286,7 @@ class StocktakeSession(BaseView):
             self.scan_status.setText(f"⚠  Barcode not found: {barcode}")
             self.scan_input.selectAll()
             return
-        qty = int(self.qty_input.value())
+        qty = self.qty_input.value()
         stocktake_ctrl.upsert_count(self.session_id, barcode, qty)
         self.scan_status.setText(
             f"✓  {product['description']}  —  counted: {qty}"
@@ -329,10 +328,9 @@ class StocktakeSession(BaseView):
         dlg.setMinimumWidth(300)
         layout = QVBoxLayout(dlg)
         form = QFormLayout()
-        inp = QDoubleSpinBox()
+        inp = QtySpinBox()
         inp.setMinimum(0)
         inp.setMaximum(999999)
-        inp.setDecimals(0)
         inp.setValue(current_qty)
         form.addRow("Counted Qty", inp)
         layout.addLayout(form)
@@ -416,3 +414,5 @@ class StocktakeSession(BaseView):
 
 import os
 from utils.dates import local_timestamp
+from views.widgets.qty_spin import QtySpinBox
+from utils.quantity import as_qty, fmt_qty

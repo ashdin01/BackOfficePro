@@ -11,6 +11,7 @@ import controllers.report_controller as report_ctrl
 from views.base_view import BaseView
 from views.widgets.table_items import NumItem, center_item, right_item
 from utils.error_dialog import show_error
+from utils.quantity import as_qty, fmt_qty
 
 
 class ReorderReport(BaseView):
@@ -88,7 +89,7 @@ class ReorderReport(BaseView):
             self.table.setItem(r, 2, QTableWidgetItem(row['dept_name'] or ''))
             self.table.setItem(r, 3, QTableWidgetItem(row['supplier_name'] or ''))
 
-            qty_item = NumItem(f"{on_hand:.0f}")
+            qty_item = NumItem(fmt_qty(on_hand))
             qty_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             qty_item.setForeground(QColor("red") if on_hand == 0 else QColor("orange"))
             self.table.setItem(r, 4, qty_item)

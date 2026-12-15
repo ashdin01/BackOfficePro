@@ -27,3 +27,10 @@ def line_pack_size(line_pack, fallback, buy_unit='Carton'):
     if size != 1 or (buy_unit or 'Carton') not in ('Carton', '-'):
         return size
     return pack_size(fallback)
+
+
+def fmt_qty(value, signed=False, commas=False) -> str:
+    """A quantity for display: 12, 7.5, 0.25. Never rounds a fraction away."""
+    number = as_qty(value)
+    text = f"{number:,}" if commas else str(number)
+    return f"+{text}" if signed and number > 0 else text

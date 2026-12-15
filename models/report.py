@@ -1,6 +1,8 @@
 """Model functions for report queries."""
 from datetime import date, timedelta
 from database.connection import db_conn
+from utils.sales_keys import SALES_KEYS_SQL
+from utils.quantity import as_qty
 from utils.calculations import week_bounds, fy_bounds
 
 
@@ -245,16 +247,30 @@ def _gst_paid(conn, d_from, d_to) -> dict:
 
 # ── GP Report ─────────────────────────────────────────────────────────────────
 
+# Products as priced for margin: a product that is a selling unit takes the
+# selling unit's price and costs its share of the master plus packaging.
+_PRICED = """(
+    SELECT p.barcode, p.description, p.department_id, p.active,
+           CASE WHEN su.sell_price > 0 THEN su.sell_price ELSE p.sell_price END AS sell_price,
+           CASE WHEN m.barcode IS NULL THEN p.cost_price
+                ELSE m.cost_price * su.unit_qty + su.packaging_cost END AS cost_price,
+           COALESCE(m.tax_rate, p.tax_rate) AS tax_rate
+    FROM products p
+    LEFT JOIN product_selling_units su ON su.barcode = p.barcode AND su.active = 1
+    LEFT JOIN products m ON m.barcode = su.master_barcode
+)"""
+
+_GP_PCT = "(1.0 - p.cost_price * (1 + p.tax_rate / 100.0) / p.sell_price) * 100"
+
+
 def get_gp_data(dept_id=None, gp_filter='all'):
     """Product-level GP% and GP$ with optional department and tier filtering."""
-    sql = """
+    sql = f"""
         SELECT p.barcode, p.description, d.name as dept_name,
                p.sell_price, p.cost_price,
-               CASE WHEN p.sell_price > 0
-                    THEN ROUND((1.0 - (p.cost_price * (1 + p.tax_rate / 100.0)) / p.sell_price) * 100, 1)
-                    ELSE 0 END as gp_pct,
+               ROUND({_GP_PCT}, 1) as gp_pct,
                p.sell_price - (p.cost_price * (1 + p.tax_rate / 100.0)) as gp_dollars
-        FROM products p
+        FROM {_PRICED} p
         LEFT JOIN departments d ON p.department_id = d.id
         WHERE p.active = 1 AND p.sell_price > 0
     """
@@ -263,11 +279,11 @@ def get_gp_data(dept_id=None, gp_filter='all'):
         sql += " AND p.department_id = ?"
         params.append(dept_id)
     if gp_filter == "healthy":
-        sql += " AND (1.0 - p.cost_price / p.sell_price) * 100 >= 30"
+        sql += f" AND {_GP_PCT} >= 30"
     elif gp_filter == "marginal":
-        sql += " AND (1.0 - p.cost_price / p.sell_price) * 100 >= 15 AND (1.0 - p.cost_price / p.sell_price) * 100 < 30"
+        sql += f" AND {_GP_PCT} >= 15 AND {_GP_PCT} < 30"
     elif gp_filter == "low":
-        sql += " AND (1.0 - p.cost_price / p.sell_price) * 100 < 15"
+        sql += f" AND {_GP_PCT} < 15"
     sql += " ORDER BY gp_pct ASC"
     with db_conn() as conn:
         return conn.execute(sql, params).fetchall()
@@ -275,17 +291,14 @@ def get_gp_data(dept_id=None, gp_filter='all'):
 
 def get_gp_summary(dept_id=None):
     """Department-level GP summary: avg GP%, healthy/marginal/low counts."""
-    sql = """
+    sql = f"""
         SELECT d.name as dept_name,
                COUNT(*) as product_count,
-               ROUND(AVG(CASE WHEN p.sell_price > 0
-                    THEN (1.0 - p.cost_price / p.sell_price) * 100
-                    ELSE 0 END), 1) as avg_gp,
-               SUM(CASE WHEN (1.0 - p.cost_price/p.sell_price)*100 >= 30 THEN 1 ELSE 0 END) as healthy,
-               SUM(CASE WHEN (1.0 - p.cost_price/p.sell_price)*100 >= 15
-                         AND (1.0 - p.cost_price/p.sell_price)*100 < 30 THEN 1 ELSE 0 END) as marginal,
-               SUM(CASE WHEN (1.0 - p.cost_price/p.sell_price)*100 < 15 THEN 1 ELSE 0 END) as low_gp
-        FROM products p
+               ROUND(AVG({_GP_PCT}), 1) as avg_gp,
+               SUM(CASE WHEN {_GP_PCT} >= 30 THEN 1 ELSE 0 END) as healthy,
+               SUM(CASE WHEN {_GP_PCT} >= 15 AND {_GP_PCT} < 30 THEN 1 ELSE 0 END) as marginal,
+               SUM(CASE WHEN {_GP_PCT} < 15 THEN 1 ELSE 0 END) as low_gp
+        FROM {_PRICED} p
         LEFT JOIN departments d ON p.department_id = d.id
         WHERE p.active = 1 AND p.sell_price > 0
     """
@@ -389,20 +402,25 @@ def get_supplier_sales(supplier_id=None):
 
     with db_conn() as conn:
         db_rows = conn.execute(f"""
+            {SALES_KEYS_SQL}
             SELECT p.barcode, p.description, s.name AS supplier_name,
-                   COALESCE(SUM(CASE WHEN sd.sale_date BETWEEN ? AND ? THEN sd.quantity ELSE 0 END), 0) AS w0,
-                   COALESCE(SUM(CASE WHEN sd.sale_date BETWEEN ? AND ? THEN sd.quantity ELSE 0 END), 0) AS w1,
-                   COALESCE(SUM(CASE WHEN sd.sale_date BETWEEN ? AND ? THEN sd.quantity ELSE 0 END), 0) AS w2,
-                   COALESCE(SUM(CASE WHEN sd.sale_date BETWEEN ? AND ? THEN sd.quantity ELSE 0 END), 0) AS w3,
-                   COALESCE(SUM(CASE WHEN sd.sale_date BETWEEN ? AND ? THEN sd.quantity ELSE 0 END), 0) AS w4,
-                   COALESCE(SUM(CASE WHEN sd.sale_date BETWEEN ? AND ? THEN sd.quantity ELSE 0 END), 0) AS w5,
-                   COALESCE(SUM(CASE WHEN sd.sale_date BETWEEN ? AND ? THEN sd.quantity ELSE 0 END), 0) AS w6,
-                   COALESCE(SUM(CASE WHEN sd.sale_date BETWEEN ? AND ? THEN sd.quantity ELSE 0 END), 0) AS w7
+                   COALESCE(SUM(CASE WHEN sd.sale_date BETWEEN ? AND ? THEN sd.quantity * k.mult ELSE 0 END), 0) AS w0,
+                   COALESCE(SUM(CASE WHEN sd.sale_date BETWEEN ? AND ? THEN sd.quantity * k.mult ELSE 0 END), 0) AS w1,
+                   COALESCE(SUM(CASE WHEN sd.sale_date BETWEEN ? AND ? THEN sd.quantity * k.mult ELSE 0 END), 0) AS w2,
+                   COALESCE(SUM(CASE WHEN sd.sale_date BETWEEN ? AND ? THEN sd.quantity * k.mult ELSE 0 END), 0) AS w3,
+                   COALESCE(SUM(CASE WHEN sd.sale_date BETWEEN ? AND ? THEN sd.quantity * k.mult ELSE 0 END), 0) AS w4,
+                   COALESCE(SUM(CASE WHEN sd.sale_date BETWEEN ? AND ? THEN sd.quantity * k.mult ELSE 0 END), 0) AS w5,
+                   COALESCE(SUM(CASE WHEN sd.sale_date BETWEEN ? AND ? THEN sd.quantity * k.mult ELSE 0 END), 0) AS w6,
+                   COALESCE(SUM(CASE WHEN sd.sale_date BETWEEN ? AND ? THEN sd.quantity * k.mult ELSE 0 END), 0) AS w7
             FROM products p
             JOIN suppliers s ON s.id = p.supplier_id
-            LEFT JOIN plu_barcode_map pbm ON pbm.barcode = p.barcode
-            LEFT JOIN sales_daily sd ON sd.plu = CAST(pbm.plu AS TEXT) AND pbm.plu IS NOT NULL
+            LEFT JOIN sales_keys k ON k.barcode = p.barcode
+            LEFT JOIN sales_daily sd ON sd.plu = CAST(k.plu AS TEXT)
             WHERE p.active = 1
+              -- Selling units are counted under their master, not twice.
+              AND p.barcode NOT IN (
+                  SELECT barcode FROM product_selling_units
+                  WHERE active = 1 AND barcode IS NOT NULL)
               {sup_filter}
             GROUP BY p.barcode
             ORDER BY s.name, p.description
@@ -411,7 +429,7 @@ def get_supplier_sales(supplier_id=None):
     rows   = []
     totals = [0] * 8
     for row in db_rows:
-        vals = [int(row[f'w{i}']) for i in range(8)]
+        vals = [as_qty(row[f'w{i}']) for i in range(8)]
         for i, v in enumerate(vals):
             totals[i] += v
         rows.append({

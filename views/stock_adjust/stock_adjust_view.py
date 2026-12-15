@@ -9,6 +9,7 @@ from PyQt6.QtGui import QColor, QKeySequence, QShortcut
 import controllers.product_controller as product_controller
 import config.styles as styles
 from utils.stock_events import stock_events
+from utils.quantity import as_qty, fmt_qty
 
 
 def _btn(text, color=None):
@@ -276,7 +277,7 @@ class _SearchEnterFilter(QObject):
 
 class _AdjustWorker(QObject):
     """Runs the DB write and history fetch on a background thread."""
-    finished = pyqtSignal(int, object)  # new_qty, history_rows
+    finished = pyqtSignal(object, object)  # new_qty, history_rows
     error    = pyqtSignal(str)
 
     def __init__(self, barcode, qty, adj_type, reference, notes):
@@ -294,7 +295,7 @@ class _AdjustWorker(QObject):
                 reference=self._reference, notes=self._notes,
             )
             soh     = product_controller.get_soh_by_barcode(self._barcode)
-            new_qty = int(soh["quantity"]) if soh else 0
+            new_qty = as_qty(soh["quantity"]) if soh else 0
             rows    = product_controller.get_recent_adjustments(limit=100)
             self.finished.emit(new_qty, rows)
         except Exception as e:
@@ -519,7 +520,7 @@ class StockAdjustView(QWidget):
         self.results_table.setUpdatesEnabled(False)
         self.results_table.setRowCount(len(products))
         for r, p in enumerate(products):
-            on_hand = int(soh_map.get(p["barcode"], 0))
+            on_hand = as_qty(soh_map.get(p["barcode"], 0))
             self.results_table.setItem(r, 0, _item(p["barcode"]))
             self.results_table.setItem(r, 1, _item(p["description"]))
             self.results_table.setItem(r, 2, _item(p["supplier_sku"] or ""))
@@ -544,7 +545,7 @@ class StockAdjustView(QWidget):
 
     def _render_selected_label(self):
         soh = product_controller.get_soh_by_barcode(self._selected_barcode)
-        on_hand = int(soh["quantity"]) if soh else 0
+        on_hand = as_qty(soh["quantity"]) if soh else 0
         self.selected_label.setText(
             f"Selected: {self._selected_description}   |   "
             f"Barcode: {self._selected_barcode}   |   Current Stock: {on_hand}"
@@ -661,7 +662,7 @@ class StockAdjustView(QWidget):
             self.history_table.setItem(r, 2, _item(row[2] or ""))
             self.history_table.setItem(r, 3, _item(row[3] or ""))
             qty = row[4] or 0
-            qi = _item(f"{qty:+.0f}", CENTER)
+            qi = _item(fmt_qty(qty, signed=True), CENTER)
             qi.setForeground(QColor(styles.CLR_SUCCESS_ALT if qty > 0 else styles.CLR_DANGER_ALT))
             self.history_table.setItem(r, 4, qi)
             self.history_table.setItem(r, 5, _item(row[5] or ""))

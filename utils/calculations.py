@@ -50,6 +50,17 @@ def gross_profit_pct(sell_price: float, cost_price: float, tax_rate: float) -> f
     return None
 
 
+def markup_pct(sell_price: float, cost_price: float, tax_rate: float) -> float | None:
+    """Profit as a percentage of cost, or None without both a price and a cost.
+
+    cost_price is ex-GST and sell_price inc-GST, as for gross_profit_pct.
+    """
+    cost = cost_price * (1 + (tax_rate or 0.0) / 100)
+    if sell_price > 0 and cost > 0:
+        return (sell_price / cost - 1) * 100
+    return None
+
+
 def amount_inc_from_ex(amount_ex: float, tax_rate: float) -> float:
     """Return the inclusive amount given an ex-GST amount and tax rate percentage."""
     return amount_ex * (1 + tax_rate / 100.0)

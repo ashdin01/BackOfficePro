@@ -237,6 +237,22 @@ def deactivate(barcode):
         conn.commit()
 
 
+def update_sell_price(barcode, price):
+    """Update the sell_price on a product, recording the change in the audit log."""
+    from models.audit_log import record_changes
+    from database.audit_context import get_user
+    with db_conn() as conn:
+        old = conn.execute("SELECT sell_price FROM products WHERE barcode=?", (barcode,)).fetchone()
+        if not old or round(old['sell_price'] or 0, 4) == round(price, 4):
+            return
+        conn.execute(
+            "UPDATE products SET sell_price=?, updated_at=CURRENT_TIMESTAMP WHERE barcode=?",
+            (price, barcode))
+        record_changes(conn, 'product', barcode,
+                       {'sell_price': old['sell_price']}, {'sell_price': price}, get_user())
+        conn.commit()
+
+
 def update_cost_price(barcode, cost):
     """Update the cost_price on the product master record."""
     from models.audit_log import record_changes

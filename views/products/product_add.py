@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import (
     QPushButton, QHBoxLayout, QVBoxLayout, QMessageBox, QCheckBox,
     QDoubleSpinBox, QLabel
 )
+from views.widgets.margin_text import margin_html
 from PyQt6.QtCore import Qt
 from utils.keyboard_mixin import KeyboardMixin
 from utils.error_dialog import show_error
@@ -150,7 +151,7 @@ class ProductAdd(KeyboardMixin, QWidget):
         sell_row.addWidget(self.sell_price)
         sell_row.addStretch()
         form.addRow("Sell Price (inc GST)", sell_row)
-        form.addRow("Gross Profit",     self.gp_label)
+        form.addRow("Margin / Mark-up",     self.gp_label)
         form.addRow("Tax Rate",         self.tax_rate)
         form.addRow("Reorder Point (Min)", self.reorder_point)
         form.addRow("Reorder Max",            self.reorder_max)
@@ -179,15 +180,9 @@ class ProductAdd(KeyboardMixin, QWidget):
                 self.group.addItem(g['name'], g['id'])
 
     def _update_gp(self):
-        sell = self.sell_price.value()
-        rate = self.tax_rate.currentData() or 0.0
-        cost = self.cost_price.value() * (1 + rate / 100)
-        if sell > 0:
-            gp = (1 - (cost / sell)) * 100
-            color = "green" if gp >= 30 else "orange" if gp >= 15 else "red"
-            self.gp_label.setText(f"<b style='color:{color}'>{gp:.1f}%</b>")
-        else:
-            self.gp_label.setText("<b style='color:grey'>--</b>")
+        self.gp_label.setText(margin_html(
+            self.sell_price.value(), self.cost_price.value(),
+            self.tax_rate.currentData() or 0.0))
 
     def _update_cost_inc(self):
         cost = self.cost_price.value()

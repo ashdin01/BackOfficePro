@@ -20,6 +20,7 @@ from views.reports.sales_plu_dialogs import (
     _ensure_plu_map_table, _save_plu_map, _backfill_sale_movements, _load_plu_map,
     _get_all_products, _fuzzy_score, _plu_score,
 )
+from utils.quantity import as_qty, fmt_qty
 
 
 def _stat_card(label, value, color=None):
@@ -348,7 +349,7 @@ class SalesReportView(BaseView):
                 pct_item.setForeground(QColor(styles.CLR_SUCCESS_ALT))
 
             on_hand_item = _item(
-                f"{on_hand:.0f}" if on_hand != "" else "—", RIGHT, numeric=bool(on_hand)
+                fmt_qty(on_hand) if on_hand != "" else "—", RIGHT, numeric=bool(on_hand)
             )
             if isinstance(on_hand, (int, float)) and on_hand < 0:
                 on_hand_item.setForeground(QColor(styles.CLR_DANGER))
@@ -358,7 +359,7 @@ class SalesReportView(BaseView):
             self.product_table.setItem(r, 2, desc_item)
             self.product_table.setItem(r, 3, _item(dept_name))
             self.product_table.setItem(r, 4, on_hand_item)
-            self.product_table.setItem(r, 5, _item(f"{qty:.0f}", RIGHT, numeric=True))
+            self.product_table.setItem(r, 5, _item(fmt_qty(qty), RIGHT, numeric=True))
             self.product_table.setItem(r, 6, _item(f"${sales:.2f}", RIGHT, numeric=True))
             self.product_table.setItem(r, 7, _item(f"${avg_day:.2f}", RIGHT, numeric=True))
             self.product_table.setItem(r, 8, pct_item)
@@ -390,7 +391,7 @@ class SalesReportView(BaseView):
         for row in days:
             r = self.day_table.rowCount(); self.day_table.insertRow(r)
             self.day_table.setItem(r, 0, _item(row['sale_date'] or ""))
-            self.day_table.setItem(r, 1, _item(f"{row['quantity']:.0f}", RIGHT, numeric=True))
+            self.day_table.setItem(r, 1, _item(fmt_qty(row['quantity']), RIGHT, numeric=True))
             self.day_table.setItem(r, 2, _item(f"${row['sales_dollars']:.2f}", RIGHT, numeric=True))
             self.day_table.setItem(r, 3, _item(f"${abs(row['discount']):.2f}", RIGHT, numeric=True))
             self.day_table.setItem(r, 4, _item(f"${row['net_sales']:.2f}", RIGHT, numeric=True))
@@ -404,7 +405,7 @@ class SalesReportView(BaseView):
             r = self.group_table.rowCount(); self.group_table.insertRow(r)
             pct = (row['sales_dollars'] / total_rev * 100) if total_rev else 0
             self.group_table.setItem(r, 0, _item(row['sub_group'] or ""))
-            self.group_table.setItem(r, 1, _item(f"{row['quantity']:.0f}", RIGHT, numeric=True))
+            self.group_table.setItem(r, 1, _item(fmt_qty(row['quantity']), RIGHT, numeric=True))
             self.group_table.setItem(r, 2, _item(f"${row['sales_dollars']:.2f}", RIGHT, numeric=True))
             self.group_table.setItem(r, 3, _item(f"{pct:.1f}%", RIGHT, numeric=True))
         self.group_table.setSortingEnabled(True)
@@ -594,8 +595,8 @@ class SalesReportView(BaseView):
                         desc,
                         sub_grp,
                         dept,
-                        f"{on_hand:.0f}" if on_hand != "" else "",
-                        f"{qty:.0f}",
+                        fmt_qty(on_hand) if on_hand != "" else "",
+                        fmt_qty(qty),
                         f"{sales:.2f}",
                         f"{avg_day:.2f}",
                         f"{pct:.1f}%",

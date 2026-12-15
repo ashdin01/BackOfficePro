@@ -991,6 +991,15 @@ def migrate_v89(conn):
     conn.commit()
 
 
+def migrate_v90(conn):
+    """Packaging cost (ex GST) and a note on selling units."""
+    _add_column(conn, "ALTER TABLE product_selling_units"
+                      " ADD COLUMN packaging_cost REAL NOT NULL DEFAULT 0")
+    _add_column(conn, "ALTER TABLE product_selling_units"
+                      " ADD COLUMN cost_note TEXT NOT NULL DEFAULT ''")
+    conn.commit()
+
+
 _MIGRATIONS: dict[int, tuple] = {
     55: (migrate_v55, "no_negative_soh flag on departments (FRESH on); db_meta dedupe"),
     56: (migrate_v56, "online_available flag on products for shop.littleredapple.com.au"),
@@ -1027,4 +1036,5 @@ _MIGRATIONS: dict[int, tuple] = {
     87: (migrate_v87, "buy_unit on product_suppliers, po_lines and market_invoice_lines"),
     88: (migrate_v88, "market_order, from_phone and market_placeholder for afternoon orders from the phone"),
     89: (migrate_v89, "received POs stay active until closed (archived ones become CLOSED); backfill purchase_orders.received_at"),
+    90: (migrate_v90, "packaging_cost and cost_note on product_selling_units"),
 }

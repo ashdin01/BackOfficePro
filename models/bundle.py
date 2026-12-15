@@ -92,4 +92,4 @@ def resolve_barcode_unit_qty(barcode):
             "SELECT unit_qty FROM product_selling_units WHERE barcode=? AND active=1 LIMIT 1",
             (barcode,)
         ).fetchone()
-        return int(row['unit_qty']) if row and row['unit_qty'] else 1
+        return max(1, int(row['unit_qty'])) if row and row['unit_qty'] else 1

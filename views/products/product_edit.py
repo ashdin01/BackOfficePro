@@ -1,5 +1,6 @@
 from config.constants import UNITS
-from utils.quantity import pack_size
+from views.widgets.margin_text import margin_html
+from utils.quantity import pack_size, as_qty
 from PyQt6.QtWidgets import (
     QWidget, QFrame,
     QPushButton, QHBoxLayout, QVBoxLayout, QMessageBox,
@@ -121,8 +122,9 @@ class ProductEdit(KeyboardMixin, QWidget):
         m = self._su_master
         banner = QLabel(
             f"⚠  Selling unit of:  {m['master_desc']}  —  barcode {m['master_barcode']}  "
-            f"({int(m['unit_qty'])} units per pack).  "
-            "Pricing, PLU and description are managed on the master product."
+            f"(one sale uses {as_qty(m['unit_qty'])} of it).  "
+            "Sell price can be changed here or on the master product; "
+            "cost, PLU and description are managed on the master."
         )
         banner.setWordWrap(True)
         banner.setStyleSheet(
@@ -256,17 +258,22 @@ class ProductEdit(KeyboardMixin, QWidget):
         right_col = QVBoxLayout()
         right_col.setSpacing(5)
 
-        r, self.lbl_cost = self._ro_row("Cost Price (ex GST)", f"${self._cost_price:.4f}", self._edit_cost)
+        shown_cost, tax = self._cost_price, self._tax_rate or 0.0
+        if self._is_selling_unit:     # worked out from the master, not typed in
+            unit = product_controller.get_selling_unit_costing(self.product['barcode'])
+            if unit:
+                shown_cost, tax = unit['cost_price'], unit['tax_rate'] or 0.0
+        r, self.lbl_cost = self._ro_row("Cost Price (ex GST)", f"${shown_cost:.4f}", self._edit_cost)
         right_col.addLayout(r)
 
-        tax = self._tax_rate or 0.0
-        inc = self._cost_price * (1 + tax / 100)
+        inc = shown_cost * (1 + tax / 100)
         color = styles.CLR_SUCCESS_ALT if tax > 0 else "grey"
         self.lbl_cost_inc = QLabel(f"<b style='color:{color}'>${inc:.2f}</b>")
         self.lbl_cost_inc.setTextFormat(Qt.TextFormat.RichText)
         right_col.addLayout(self._info_row("Cost Price (inc GST)", self.lbl_cost_inc))
 
         r, self.lbl_sell = self._ro_row("Sell Price (inc GST)", f"${self._sell_price:.2f}", self._edit_sell)
+        self.lbl_sell.setStyleSheet("font-weight: bold;")
         right_col.addLayout(r)
 
         self.lbl_gp = QLabel()
@@ -284,7 +291,7 @@ class ProductEdit(KeyboardMixin, QWidget):
         right_col.addLayout(r)
 
         soh = product_controller.get_soh_by_barcode(self.barcode)
-        soh_qty = int(soh["quantity"]) if soh else 0
+        soh_qty = as_qty(soh["quantity"]) if soh else 0
         soh_color = styles.CLR_SUCCESS_ALT if soh_qty > 0 else styles.CLR_ORANGE if soh_qty == 0 else styles.CLR_DANGER_ALT
         self.lbl_soh = QLabel(f'<span style="color:{soh_color};font-weight:bold;">{soh_qty}</span>')
         self.lbl_soh.setTextFormat(Qt.TextFormat.RichText)
@@ -689,15 +696,24 @@ class ProductEdit(KeyboardMixin, QWidget):
             self.lbl_unit.setText(val)
 
     def _edit_sell(self):
-        if self._selling_unit_guard(): return
-        val = price_popup("Edit Sell Price", "Sell Price", self._sell_price, self)
+        val = price_popup(
+            "Edit Sell Price", "Sell Price", self._sell_price, self,
+            preview=lambda v: margin_html(v, self._cost_price, self._tax_rate))
         if val is not None:
             self._sell_price = val
             self.lbl_sell.setText(f"${val:.2f}")
             self._refresh_gp()
 
     def _edit_cost(self):
-        val = price_popup("Edit Cost Price", "Cost Price", self._cost_price, self)
+        if self._is_selling_unit:
+            QMessageBox.information(
+                self, "Cost Price",
+                "The cost of a selling unit is worked out from the main product's cost "
+                "and the packaging set on it, so it is changed there.")
+            return
+        val = price_popup(
+            "Edit Cost Price", "Cost Price", self._cost_price, self,
+            preview=lambda v: margin_html(self._sell_price, v, self._tax_rate))
         if val is not None:
             self._cost_price = val
             self.lbl_cost.setText(f"${val:.4f}")
@@ -752,14 +768,22 @@ class ProductEdit(KeyboardMixin, QWidget):
         import controllers.product_controller as product_ctrl
         import config.styles as styles
         from config.constants import GP_WARN_THRESHOLD, GP_BAD_THRESHOLD
-        gp = product_ctrl.calculate_gross_profit(self._sell_price, self._cost_price, self._tax_rate)
+        sell, cost, tax = self._sell_price, self._cost_price, self._tax_rate
+        # A selling unit is costed from its master product, plus any packaging.
+        su = (product_ctrl.get_selling_unit_costing(self.product['barcode'])
+              if self._is_selling_unit else None)
+        if su:
+            cost, tax = su['cost_price'], su['tax_rate']
+            sell = su['sell_price'] or sell
+        gp = product_ctrl.calculate_gross_profit(sell, cost, tax)
         if gp is None:
-            self.lbl_gp.setText(f"<b style='color:{styles.CLR_GP_NONE}'>--</b>")
+            text = f"<b style='color:{styles.CLR_GP_NONE}'>--</b>"
         else:
             color = (styles.CLR_GP_OK   if gp >= GP_WARN_THRESHOLD else
                      styles.CLR_GP_WARN if gp >= GP_BAD_THRESHOLD  else
                      styles.CLR_GP_BAD)
-            self.lbl_gp.setText(f"<b style='color:{color}'>{gp:.1f}%</b>")
+            text = f"<b style='color:{color}'>{gp:.1f}%</b>"
+        self.lbl_gp.setText(text)
 
     # ── Image helpers ─────────────────────────────────────────────────
 
@@ -848,7 +872,8 @@ class ProductEdit(KeyboardMixin, QWidget):
     def _build_selling_units_section(self) -> 'SellingUnitsPanel':
         from views.products.selling_units_panel import SellingUnitsPanel
         self._selling_units_panel = SellingUnitsPanel(
-            self.barcode, lambda: self._sell_price, parent=self
+            self.barcode, lambda: self._sell_price, parent=self,
+            get_master_costing=lambda: (self._cost_price, self._tax_rate)
         )
         return self._selling_units_panel
 

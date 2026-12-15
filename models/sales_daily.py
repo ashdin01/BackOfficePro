@@ -2,6 +2,8 @@
 import logging
 from datetime import date, timedelta
 from database.connection import db_conn
+from utils.quantity import as_qty
+from utils.sales_keys import SALES_KEYS_SQL
 
 
 # ── Internal helper ───────────────────────────────────────────────────────────
@@ -151,101 +153,73 @@ def _period_bounds():
             month_start, year_start, today)
 
 
-def get_sales_for_barcode(barcode):
+def _totals(conn, barcodes, date_from, date_to, weight=False) -> dict:
+    """{barcode: total sold} including selling units (see SALES_KEYS_SQL).
+
+    Barcodes with no PLU mapped, directly or through a selling unit, are absent.
+    Weights are already kilograms, so only unit counts are multiplied.
     """
-    Return a dict of sales totals (last_week, two_weeks, this_month, ytd)
-    by looking up the product's PLU in the plu_barcode_map and aggregating sales_daily.
-    Returns None if no PLU mapping exists.
-    """
+    value = "d.weight_kg" if weight else "d.quantity * k.mult"
+    marks = ','.join('?' * len(barcodes))
+    rows = conn.execute(f"""
+        {SALES_KEYS_SQL}
+        SELECT k.barcode, COALESCE(SUM({value}), 0) AS total
+        FROM sales_keys k
+        LEFT JOIN sales_daily d
+               ON d.plu = CAST(k.plu AS TEXT) AND d.sale_date BETWEEN ? AND ?
+        WHERE k.barcode IN ({marks})
+        GROUP BY k.barcode
+    """, [str(date_from), str(date_to), *barcodes]).fetchall()
+    return {r['barcode']: as_qty(r['total']) for r in rows}
+
+
+def _period_totals(barcode, weight) -> dict | None:
     (last_week_start, last_week_end, two_weeks_start, two_weeks_end,
      month_start, year_start, today) = _period_bounds()
-
+    windows = {
+        "last_week":  (last_week_start, last_week_end),
+        "two_weeks":  (two_weeks_start, two_weeks_end),
+        "this_month": (month_start, today),
+        "ytd":        (year_start, today),
+    }
     with db_conn() as conn:
         try:
-            plu_row = conn.execute(
-                "SELECT plu FROM plu_barcode_map WHERE barcode = ?", (barcode,)
-            ).fetchone()
-            if not plu_row:
-                return None
-
-            plu = str(plu_row[0])
-
-            def _qty(d_from, d_to):
-                row = conn.execute("""
-                    SELECT COALESCE(SUM(quantity), 0)
-                    FROM sales_daily
-                    WHERE plu = ? AND sale_date BETWEEN ? AND ?
-                """, (plu, str(d_from), str(d_to))).fetchone()
-                return int(row[0]) if row else 0
-
-            return {
-                "last_week":   _qty(last_week_start, last_week_end),
-                "two_weeks":   _qty(two_weeks_start, two_weeks_end),
-                "this_month":  _qty(month_start, today),
-                "ytd":         _qty(year_start, today),
-            }
+            result = {}
+            for name, (d_from, d_to) in windows.items():
+                totals = _totals(conn, [barcode], d_from, d_to, weight)
+                if barcode not in totals:
+                    return None
+                result[name] = totals[barcode]
+            return result
         except Exception:
-            logging.exception("sales_daily.get_sales_for_barcode failed")
+            logging.exception("sales_daily period totals failed")
             return None
+
+
+def get_sales_for_barcode(barcode):
+    """
+    Units sold (last_week, two_weeks, this_month, ytd), selling units included.
+    Returns None if no PLU mapping exists.
+    """
+    return _period_totals(barcode, weight=False)
 
 
 def get_weight_for_barcode(barcode):
     """
-    Return a dict of weight sold in kg (last_week, two_weeks, this_month, ytd)
-    for a variable-weight product, by looking up its PLU in plu_barcode_map
-    and summing sales_daily.weight_kg. Returns None if no PLU mapping exists.
+    Weight sold in kg (last_week, two_weeks, this_month, ytd) for a
+    variable-weight product. Returns None if no PLU mapping exists.
     """
-    (last_week_start, last_week_end, two_weeks_start, two_weeks_end,
-     month_start, year_start, today) = _period_bounds()
-
-    with db_conn() as conn:
-        try:
-            plu_row = conn.execute(
-                "SELECT plu FROM plu_barcode_map WHERE barcode = ?", (barcode,)
-            ).fetchone()
-            if not plu_row:
-                return None
-
-            plu = str(plu_row[0])
-
-            def _weight(d_from, d_to):
-                row = conn.execute("""
-                    SELECT COALESCE(SUM(weight_kg), 0)
-                    FROM sales_daily
-                    WHERE plu = ? AND sale_date BETWEEN ? AND ?
-                """, (plu, str(d_from), str(d_to))).fetchone()
-                return round(float(row[0]), 3) if row else 0.0
-
-            return {
-                "last_week":   _weight(last_week_start, last_week_end),
-                "two_weeks":   _weight(two_weeks_start, two_weeks_end),
-                "this_month":  _weight(month_start, today),
-                "ytd":         _weight(year_start, today),
-            }
-        except Exception:
-            logging.exception("sales_daily.get_weight_for_barcode failed")
-            return None
+    return _period_totals(barcode, weight=True)
 
 
 def get_sales_for_barcode_range(barcode, date_from, date_to):
     """
-    Return total sales quantity for barcode between date_from and date_to (inclusive).
-    Returns None if no PLU mapping exists, otherwise an int.
+    Units sold between date_from and date_to (inclusive), selling units included.
+    Returns None if no PLU mapping exists.
     """
     with db_conn() as conn:
         try:
-            plu_row = conn.execute(
-                "SELECT plu FROM plu_barcode_map WHERE barcode = ?", (barcode,)
-            ).fetchone()
-            if not plu_row:
-                return None
-            plu = str(plu_row[0])
-            row = conn.execute("""
-                SELECT COALESCE(SUM(quantity), 0)
-                FROM sales_daily
-                WHERE plu = ? AND sale_date BETWEEN ? AND ?
-            """, (plu, str(date_from), str(date_to))).fetchone()
-            return int(row[0]) if row else 0
+            return _totals(conn, [barcode], date_from, date_to).get(barcode)
         except Exception:
             logging.exception("sales_daily.get_sales_for_barcode_range failed")
             return None
@@ -254,32 +228,13 @@ def get_sales_for_barcode_range(barcode, date_from, date_to):
 def get_sales_for_barcodes_range(barcodes, date_from, date_to):
     """
     Bulk version of get_sales_for_barcode_range.
-    Returns {barcode: int|None} — None means no PLU mapping exists.
+    Returns {barcode: number|None} — None means no PLU mapping exists.
     """
     if not barcodes:
         return {}
     with db_conn() as conn:
-        ph = ','.join('?' * len(barcodes))
-        plu_rows = conn.execute(
-            f"SELECT barcode, plu FROM plu_barcode_map WHERE barcode IN ({ph})",
-            barcodes
-        ).fetchall()
-        barcode_to_plu = {r['barcode']: str(r['plu']) for r in plu_rows}
-
-        result = {b: None for b in barcodes}
-        if barcode_to_plu:
-            all_plus = list(barcode_to_plu.values())
-            ph2 = ','.join('?' * len(all_plus))
-            sales_rows = conn.execute(f"""
-                SELECT plu, COALESCE(SUM(quantity), 0) AS total
-                FROM sales_daily
-                WHERE plu IN ({ph2}) AND sale_date BETWEEN ? AND ?
-                GROUP BY plu
-            """, all_plus + [str(date_from), str(date_to)]).fetchall()
-            plu_to_qty = {r['plu']: int(r['total']) for r in sales_rows}
-            for barcode, plu in barcode_to_plu.items():
-                result[barcode] = plu_to_qty.get(plu, 0)
-        return result
+        totals = _totals(conn, list(barcodes), date_from, date_to)
+    return {b: totals.get(b) for b in barcodes}
 
 
 def get_recent_sales(days=7, today=None) -> dict:
@@ -371,3 +326,61 @@ def backfill_movements(plu, barcode: str):
                              backfilled, plu, barcode)
     except Exception as e:
         logging.warning("Sales backfill error: %s", e, exc_info=True)
+
+
+def _sales_keys(conn, barcode) -> dict:
+    """{sales_daily.plu value: base units per sale} for a product and its pack sizes.
+
+    Mirrors how the import matches a PLU (PLU map, then SKU, then the PLU-style
+    barcodes), plus the product PLU / barcode that RetailPOS sales are filed under.
+    A PLU mapped to some other product never counts here.
+    """
+    family = {barcode: 1.0}
+    for r in conn.execute(
+            "SELECT barcode, unit_qty FROM product_selling_units"
+            " WHERE master_barcode=? AND active=1 AND barcode IS NOT NULL", (barcode,)):
+        family[r['barcode']] = float(r['unit_qty'] or 1)
+    mapped = {str(r['plu']): r['barcode']
+              for r in conn.execute("SELECT plu, barcode FROM plu_barcode_map")}
+    keys = {plu: family[bc] for plu, bc in mapped.items() if bc in family}
+
+    for member, multiplier in family.items():
+        row = conn.execute(
+            "SELECT sku, plu FROM products WHERE barcode=?", (member,)).fetchone()
+        candidates = [member]
+        if row:
+            candidates += [str(v).strip() for v in (row['sku'], row['plu']) if v]
+        if member.isdigit() and len(member) == 7:
+            candidates.append(str(int(member)))
+            if member.startswith('02'):
+                candidates.append(str(int(member[2:])))
+        for key in candidates:
+            if key and key not in mapped:
+                keys.setdefault(key, multiplier)
+    return keys
+
+
+def get_daily_history(barcode) -> dict:
+    """{'has_key': bool, 'days': {'YYYY-MM-DD': (units, kg, dollars)}} for a product."""
+    with db_conn() as conn:
+        keys = _sales_keys(conn, barcode)
+        has_key = conn.execute(
+            "SELECT 1 FROM plu_barcode_map WHERE barcode=?", (barcode,)).fetchone() is not None
+        days = {}
+        marks = ','.join('?' * len(keys))
+        for r in conn.execute(
+                f"SELECT sale_date, plu, quantity, weight_kg, sales_dollars"
+                f" FROM sales_daily WHERE plu IN ({marks})", list(keys)):
+            units, kg, dollars = days.get(r['sale_date'], (0.0, 0.0, 0.0))
+            days[r['sale_date']] = (
+                units + float(r['quantity'] or 0) * keys[r['plu']],
+                kg + float(r['weight_kg'] or 0),
+                dollars + float(r['sales_dollars'] or 0))
+        return {'has_key': has_key or bool(days), 'days': days}
+
+
+def get_imported_dates() -> list[str]:
+    """Every date with any sales on file, for spotting missed imports."""
+    with db_conn() as conn:
+        return [r[0] for r in conn.execute(
+            "SELECT DISTINCT sale_date FROM sales_daily ORDER BY sale_date")]

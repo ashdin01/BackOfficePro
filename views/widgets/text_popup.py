@@ -1,3 +1,4 @@
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QFormLayout, QHBoxLayout,
     QPushButton, QLabel, QLineEdit, QDoubleSpinBox, QComboBox, QMessageBox,
@@ -73,7 +74,7 @@ def text_popup_optional(title, label, current, parent=None):
     return result[0]
 
 
-def price_popup(title, label, current, parent=None):
+def price_popup(title, label, current, parent=None, preview=None):
     """Prompt for a price (4 dp). Returns float or None if cancelled."""
     dlg = QDialog(parent)
     dlg.setWindowTitle(title)
@@ -89,6 +90,13 @@ def price_popup(title, label, current, parent=None):
     price_row.addWidget(inp)
     form.addRow(label, price_row)
     layout.addLayout(form)
+    if preview:
+        # preview(value) returns rich text shown under the field as it is typed
+        preview_lbl = QLabel(preview(inp.value()))
+        preview_lbl.setTextFormat(Qt.TextFormat.RichText)
+        preview_lbl.setObjectName("price_preview")
+        layout.addWidget(preview_lbl)
+        inp.valueChanged.connect(lambda v: preview_lbl.setText(preview(v)))
     btns = QHBoxLayout()
     ok = QPushButton("Save  [Ctrl+S]")
     ok.setFixedHeight(32)

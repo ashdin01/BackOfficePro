@@ -119,7 +119,7 @@ class TestResolveBarcode:
             VALUES (?, ?, '500g', 0.5, 2.00, 1)
         """, (product_barcode, su_bc))
         db_conn.commit()
-        assert bundle_model.resolve_barcode_unit_qty(su_bc) == 0  # stored as 0 (< 1 truncates)
+        assert bundle_model.resolve_barcode_unit_qty(su_bc) == 1  # a part still counts as one item
 
     def test_resolve_description_from_selling_unit_label(self, db_conn, product_barcode):
         su_bc = "9300000099998"

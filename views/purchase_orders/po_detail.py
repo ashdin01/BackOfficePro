@@ -561,7 +561,7 @@ class PODetail(BaseView):
         sup_sku_item.setFlags(sup_sku_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         self.table.setItem(r, 3, sup_sku_item)
 
-        on_hand = int(soh_map.get(line['barcode'], 0) or 0)
+        on_hand = as_qty(soh_map.get(line['barcode'], 0))
         soh_item = QTableWidgetItem(str(on_hand))
         soh_item.setFlags(soh_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         soh_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)

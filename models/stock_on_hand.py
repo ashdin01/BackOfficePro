@@ -279,7 +279,7 @@ def record_pos_sale_atomic(reference: str, sale_date: str, operator: str, items:
                 ON CONFLICT(sale_date, plu) DO UPDATE SET
                     quantity      = quantity      + excluded.quantity,
                     sales_dollars = sales_dollars + excluded.sales_dollars
-            """, (sale_date, plu, description, qty, line_total))
+            """, (sale_date, plu, description, stock_qty, line_total))
 
         conn.commit()
         return True
@@ -431,7 +431,7 @@ def record_pos_refund_atomic(refund_reference: str, original_reference: str, ref
                 ON CONFLICT(sale_date, plu) DO UPDATE SET
                     quantity      = quantity      + excluded.quantity,
                     sales_dollars = sales_dollars + excluded.sales_dollars
-            """, (refund_date, plu, description, -qty, -line_total))
+            """, (refund_date, plu, description, -stock_qty, -line_total))
 
         conn.commit()
         return True

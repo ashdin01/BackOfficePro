@@ -14,6 +14,7 @@ import controllers.report_controller as report_ctrl
 from utils.error_dialog import show_error
 from views.base_view import BaseView
 from utils.dates import local_timestamp
+from utils.quantity import as_qty, fmt_qty
 
 SPOILAGE_TYPES  = ['OD - Out of Date']
 SHRINKAGE_TYPES = ['IS - Incorrectly Sold', 'NS - Not on Shelf', 'DG', 'SE - Stocktake Error']
@@ -202,7 +203,7 @@ class WriteOffReport(BaseView):
         self.item_table.setRowCount(0)
 
         for row in rows:
-            units = abs(int(row['quantity']))
+            units = abs(as_qty(row['quantity']))
             cost  = float(row['cost_price']) if row['cost_price'] else 0.0
             value = units * cost
             cat   = _category(row['movement_type'])
@@ -314,7 +315,7 @@ class WriteOffReport(BaseView):
                 w.writerow(["Date", "Barcode", "Description", "Department",
                              "Supplier", "Type", "Category", "Units", "Cost Value"])
                 for row in self._last_rows:
-                    units = abs(int(row['quantity']))
+                    units = abs(as_qty(row['quantity']))
                     cost  = float(row['cost_price']) if row['cost_price'] else 0.0
                     value = units * cost
                     w.writerow([local_timestamp(row['created_at'])[:16], row['barcode'],

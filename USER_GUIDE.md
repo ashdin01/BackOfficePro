@@ -210,6 +210,24 @@ Shows all CLOSED and CANCELLED POs. Use the filter dropdown to narrow by status.
 
 ---
 
+## Part Units (Halves and Quarters)
+
+To have a half or quarter sell down a whole product, open the **whole** product, add a selling unit, and set **Units per pack** to the fraction (0.5 for a half, 0.25 for a quarter). If the part is already a product, type its barcode or PLU and its name and price are filled in. Each sale of it then takes that fraction off the whole product's stock and counts that fraction in its sales history.
+
+---
+
+Sales of a part or pack count towards the whole product on the order screen, in the milk order suggestions and in the supplier sales report. The product list, GP report and Product Detail work out the part's margin from its share of the whole product's cost plus packaging, using the selling unit's price.
+
+---
+
+## Product Sales History
+
+In Product Detail, click **📋 View Movement History** and open the **Sales over time** tab. It charts what the product sold by day, week or month over 3, 6, 12 months or all time. Pack sizes count as their single units and weighed products are shown in kg. Faded bars are periods that are unfinished or have days with no sales imported.
+
+On the **Movements** tab, imported sales are listed under the date they sold.
+
+---
+
 ## Reports
 
 **Access:** All roles.
