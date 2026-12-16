@@ -262,44 +262,6 @@ class TestSendPurchaseOrder:
         assert "Test Supplier" in captured["body"]
 
 
-# ── send_backup ───────────────────────────────────────────────────────────────
-
-class TestSendBackup:
-    def test_subject_contains_store_name(self, test_db, db_conn, tmp_path):
-        db_conn.execute(
-            "INSERT OR REPLACE INTO settings (key, value) VALUES ('store_name', 'Apple Orchard')"
-        )
-        db_conn.commit()
-
-        backup = tmp_path / "backup.db"
-        backup.write_bytes(b"SQLite backup data")
-
-        captured = {}
-        def fake_send(to_address, subject, body, **kw):
-            captured["subject"] = subject
-            return True
-
-        with patch.object(eg, "send_email", side_effect=fake_send):
-            result = eg.send_backup(str(backup), "admin@example.com")
-
-        assert result is True
-        assert "Apple Orchard" in captured["subject"]
-
-    def test_body_includes_filename(self, test_db, db_conn, tmp_path):
-        backup = tmp_path / "mybackup.db"
-        backup.write_bytes(b"data")
-
-        captured = {}
-        def fake_send(to_address, subject, body, **kw):
-            captured["body"] = body
-            return True
-
-        with patch.object(eg, "send_email", side_effect=fake_send):
-            eg.send_backup(str(backup), "admin@example.com")
-
-        assert "mybackup.db" in captured["body"]
-
-
 class TestLoadGraphSettings:
     def test_returns_dict(self, test_db):
         from utils.email_graph import _load_graph_settings

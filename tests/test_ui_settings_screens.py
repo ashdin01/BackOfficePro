@@ -93,25 +93,19 @@ class TestBackupSettings:
         return widget
 
     def test_save(self, screen):
-        screen._fields["backup_email"].setText(" owner@shop.example ")
+        screen._fields["backup_offsite_path"].setText(" /home/me/OneDrive ")
         screen._fields["backup_local_path"].setText("/media/usb")
         screen._save()
         saved = settings_ctrl.get_all_settings()
-        assert saved["backup_email"] == "owner@shop.example" and saved["backup_local_path"] == "/media/usb"
+        assert saved["backup_offsite_path"] == "/home/me/OneDrive" and saved["backup_local_path"] == "/media/usb"
         assert not screen.isVisible()
-
-    def test_a_bad_email_is_refused(self, screen):
-        screen._fields["backup_email"].setText("nope")
-        screen._save()
-        assert "Backup Email" in screen.box.warning.call_args.args[2]
-        assert screen.isVisible()
 
     def test_browse_fills_the_folder(self, screen, monkeypatch):
         monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: "/mnt/backups")
-        screen._browse_backup_folder()
+        screen._browse_folder("backup_local_path")
         assert screen._fields["backup_local_path"].text() == "/mnt/backups"
         monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: "")
-        screen._browse_backup_folder()
+        screen._browse_folder("backup_local_path")
         assert screen._fields["backup_local_path"].text() == "/mnt/backups"
 
     def test_backup_now_needs_a_folder(self, screen):
@@ -136,52 +130,6 @@ class TestBackupSettings:
         screen._backup_to_folder_now()
         assert screen.box.errors == ["Could not back up to folder."]
 
-    def test_test_email_needs_an_address(self, screen):
-        screen._test_backup_email()
-        assert screen.box.warning.call_args.args[1] == "No Email Address"
-
-    def test_test_email_sends_a_backup(self, screen, monkeypatch):
-        import controllers.backup_controller as backup_ctrl
-        import utils.email_graph as graph
-        sent = []
-        monkeypatch.setattr(backup_ctrl, "silent_auto_backup", lambda: "/tmp/backup.db")
-        monkeypatch.setattr(graph, "send_backup", lambda path, to: sent.append((path, to)))
-        screen._fields["backup_email"].setText("owner@shop.example")
-        screen._test_backup_email()
-        assert sent == [("/tmp/backup.db", "owner@shop.example")]
-        assert screen.box.information.call_args.args[1] == "Test Backup Email Sent"
-
-    def test_test_email_when_no_backup_could_be_made(self, screen, monkeypatch):
-        import controllers.backup_controller as backup_ctrl
-        monkeypatch.setattr(backup_ctrl, "silent_auto_backup", lambda: None)
-        screen._fields["backup_email"].setText("owner@shop.example")
-        screen._test_backup_email()
-        assert screen.box.critical.call_args.args[1] == "Backup Failed"
-
-    @pytest.mark.parametrize("error, title", [
-        (RuntimeError("no tenant id"), "Email Configuration Error"),
-        (ImportError("msal"), "Missing Library")])
-    def test_test_email_configuration_problems(self, screen, monkeypatch, error, title):
-        import controllers.backup_controller as backup_ctrl
-        import utils.email_graph as graph
-        monkeypatch.setattr(backup_ctrl, "silent_auto_backup", lambda: "/tmp/b.db")
-        def boom(path, to):
-            raise error
-        monkeypatch.setattr(graph, "send_backup", boom)
-        screen._fields["backup_email"].setText("owner@shop.example")
-        screen._test_backup_email()
-        assert screen.box.critical.call_args.args[1] == title
-
-    def test_test_email_unexpected_failure(self, screen, monkeypatch):
-        import controllers.backup_controller as backup_ctrl
-        import utils.email_graph as graph
-        monkeypatch.setattr(backup_ctrl, "silent_auto_backup", lambda: "/tmp/b.db")
-        def boom(path, to):
-            raise ValueError("odd")
-        monkeypatch.setattr(graph, "send_backup", boom)
-        screen._fields["backup_email"].setText("owner@shop.example")
-        screen._test_backup_email()
-        assert screen.box.errors == ["Could not send test backup email."]
 
 
 # ── Purchase order email (Microsoft Graph) ───────────────────────────────────

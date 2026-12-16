@@ -201,45 +201,6 @@ def send_purchase_order(po_id: int, to_address: str, pdf_path: str) -> bool:
 
 
 # ── Backup helper ────────────────────────────────────────────────────────────
-def send_backup(backup_path: str, to_address: str) -> bool:
-    """
-    Email a database backup file to to_address.
-
-    Args:
-        backup_path: Full path to the .db backup file.
-        to_address:  Recipient email address.
-
-    Returns:
-        True on success, raises RuntimeError on failure.
-    """
-    from database.connection import get_connection
-    from datetime import datetime as _dt
-    conn = get_connection()
-    store = conn.execute("SELECT value FROM settings WHERE key='store_name'").fetchone()
-    conn.release()
-
-    store_name = store["value"] if store else "BackOfficePro"
-    ts = _dt.now().strftime("%d/%m/%Y %H:%M")
-    filename = os.path.basename(backup_path)
-    size_kb = os.path.getsize(backup_path) / 1024
-
-    subject = f"BackOfficePro Backup — {store_name} — {ts}"
-    body = (
-        f"Automated database backup from {store_name}.\n\n"
-        f"File:  {filename}\n"
-        f"Size:  {size_kb:.1f} KB\n"
-        f"Time:  {ts}\n\n"
-        f"This backup was sent automatically on application close."
-    )
-
-    return send_email(
-        to_address=to_address,
-        subject=subject,
-        body=body,
-        attachment_path=backup_path,
-    )
-
-
 # ── Connection test ───────────────────────────────────────────────────────────
 def test_graph_connection() -> tuple[bool, str]:
     """

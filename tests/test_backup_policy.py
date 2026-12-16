@@ -115,7 +115,7 @@ class TestVerifyBackup:
     def test_do_backup_deletes_a_copy_that_fails_verification(self, tmp_path, monkeypatch):
         src = str(tmp_path / "src.db")
         _good_db(src)
-        monkeypatch.setattr(bc, "DATABASE_PATH", src)
+        monkeypatch.setattr("database.connection.DATABASE_PATH", src)
         monkeypatch.setattr(bc, "verify_backup", lambda p: (False, "page 3 corrupt"))
         dest = tmp_path / "out" / "supermarket_20261028_200000.db"
         ok, msg = bc.do_backup(str(dest))
@@ -130,7 +130,7 @@ class TestVerifyBackup:
         folder.mkdir()
         old = folder / "supermarket_20261027_200000.db"
         old.write_bytes(b"x")
-        monkeypatch.setattr(bc, "DATABASE_PATH", src)
+        monkeypatch.setattr("database.connection.DATABASE_PATH", src)
         monkeypatch.setattr(bc, "_BACKUP_DIR", str(folder))
         monkeypatch.setattr(bc, "verify_backup", lambda p: (False, "bad"))
         assert bc.silent_auto_backup() is None

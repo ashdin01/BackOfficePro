@@ -56,6 +56,9 @@ def _isolated_backup_dir(tmp_path_factory, monkeypatch):
     """Safety/pre-migration/auto backups must never land in the real ~/BackOfficeBackups."""
     import controllers.backup_controller as backup_ctrl
     monkeypatch.setattr(backup_ctrl, "_BACKUP_DIR", str(tmp_path_factory.mktemp("backups")))
+    # Likewise a USB backup test must not copy this PC's real product images.
+    images = str(tmp_path_factory.mktemp("no_images") / "images")
+    monkeypatch.setattr(backup_ctrl, "_images_dir", lambda: images)
 
 
 @pytest.fixture()

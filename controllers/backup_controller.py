@@ -1,11 +1,13 @@
 import logging
 import os
 import re
+import shutil
 import sqlite3
 from datetime import datetime, timedelta
 from urllib.parse import quote
 
-from config.settings import DATABASE_PATH
+import config.settings as _cfg
+import database.connection as _db_conn
 import models.settings as settings_model
 
 _DEFAULT_BACKUP_DIR = os.path.join(os.path.expanduser("~"), "BackOfficeBackups")
@@ -29,8 +31,25 @@ _KEEP_SAFETY = 5
 STALE_AFTER = timedelta(hours=24)
 
 
-def get_backup_dir() -> str:
-    return _BACKUP_DIR
+def _db_path() -> str:
+    """The active store's database. Read on every call: logging in to another
+    store changes it, so it must never be copied at import time."""
+    return _db_conn.DATABASE_PATH
+
+
+def _store_subdir(db_path) -> str:
+    """Folder name that keeps a second store's backups apart from the first's.
+    The first configured store (and any unknown database) uses the top folder,
+    which is where its backups have always been."""
+    name = os.path.basename(db_path)
+    if name in {s['db'] for s in _cfg.STORES[1:]}:
+        return os.path.splitext(name)[0]
+    return ''
+
+
+def get_backup_dir(db_path=None) -> str:
+    sub = _store_subdir(db_path or _db_path())
+    return os.path.join(_BACKUP_DIR, sub) if sub else _BACKUP_DIR
 
 
 def verify_backup(path) -> tuple[bool, str]:
@@ -58,7 +77,7 @@ def do_backup(dest_path, src_path=None) -> tuple[bool, str]:
     Returns (success: bool, message: str)."""
     try:
         os.makedirs(os.path.dirname(dest_path), exist_ok=True)
-        src  = sqlite3.connect(src_path or DATABASE_PATH)
+        src  = sqlite3.connect(src_path or _db_path())
         dest = sqlite3.connect(dest_path)
         try:
             src.backup(dest)
@@ -131,7 +150,7 @@ def prune_backups(folder, now=None) -> int:
 
 def prune_safety_backups(folder=None) -> int:
     """Keep only the newest _KEEP_SAFETY PRE_RESTORE and PRE_MIGRATION copies."""
-    folder = folder or _BACKUP_DIR
+    folder = folder or get_backup_dir()
     removed = 0
     try:
         for prefix in _SAFETY_PREFIXES:
@@ -151,11 +170,11 @@ def pre_migration_backup(db_path, from_version) -> str:
     """Snapshot db_path before pending migrations run. Raises RuntimeError if the
     backup cannot be written and verified, so a migration never runs unprotected."""
     ts   = datetime.now().strftime(_STAMP_FMT)
-    dest = os.path.join(_BACKUP_DIR, f"supermarket_PRE_MIGRATION_v{from_version}_{ts}.db")
+    dest = os.path.join(get_backup_dir(db_path), f"supermarket_PRE_MIGRATION_v{from_version}_{ts}.db")
     ok, msg = do_backup(dest, src_path=db_path)
     if not ok:
         raise RuntimeError(f"Could not back up the database before upgrading it: {msg}")
-    prune_safety_backups()
+    prune_safety_backups(get_backup_dir(db_path))
     return dest
 
 
@@ -163,7 +182,7 @@ def pre_merge_backup() -> str:
     """Verified snapshot of the live DB before a product merge. Raises RuntimeError
     if it cannot be made, so a merge never runs unprotected."""
     ts   = datetime.now().strftime(_STAMP_FMT)
-    dest = os.path.join(_BACKUP_DIR, f"supermarket_PRE_MERGE_{ts}.db")
+    dest = os.path.join(get_backup_dir(), f"supermarket_PRE_MERGE_{ts}.db")
     ok, msg = do_backup(dest)
     if not ok:
         raise RuntimeError(f"Could not back up the database before merging: {msg}")
@@ -177,21 +196,16 @@ def silent_auto_backup() -> str | None:
     Returns the dest path on success, None on failure.
     """
     ts   = datetime.now().strftime(_STAMP_FMT)
-    dest = os.path.join(_BACKUP_DIR, f"supermarket_{ts}.db")
+    dest = os.path.join(get_backup_dir(), f"supermarket_{ts}.db")
     ok, _ = do_backup(dest)
     if not ok:
         return None
     try:
-        prune_backups(_BACKUP_DIR)
+        prune_backups(get_backup_dir())
     except Exception:
         logging.exception("backup pruning failed")
     prune_safety_backups()
     return dest
-
-
-def get_backup_email() -> str:
-    """Return the backup_email setting value, or '' if not set."""
-    return (settings_model.get_setting('backup_email') or '').strip()
 
 
 def get_backup_local_path() -> str:
@@ -199,36 +213,143 @@ def get_backup_local_path() -> str:
     return (settings_model.get_setting('backup_local_path') or '').strip()
 
 
+def get_backup_offsite_path() -> str:
+    """Return the offsite backup folder setting (e.g. a OneDrive folder), or '' if not set."""
+    return (settings_model.get_setting('backup_offsite_path') or '').strip()
+
+
 def backup_to_local_path() -> tuple[bool, str]:
-    """Snapshot the live DB into the user-configured extra backup folder.
+    """Snapshot the live DB and product images into the USB / external drive folder.
+    Returns (success, message); an unconfigured path is reported as failure."""
+    return _backup_to_folder(get_backup_local_path(),
+                             "Is the USB / external drive plugged in?")
 
-    This is an additional destination on top of the standard ~/BackOfficeBackups
-    auto-backup — typically a USB stick or external drive. Prunes only files
-    matching the supermarket_<timestamp>.db naming pattern (per the retention
-    policy), so anything else the user keeps in that folder is never touched.
 
-    Returns (success, message). An unconfigured path is reported as failure so
-    callers can distinguish it; check get_backup_local_path() first if the
-    feature being disabled is not an error in your context.
-    """
-    folder = get_backup_local_path()
+def backup_to_offsite_path() -> tuple[bool, str]:
+    """Snapshot the live DB and product images into the offsite folder — a folder
+    that OneDrive (or similar) uploads by itself. Returns (success, message)."""
+    return _backup_to_folder(get_backup_offsite_path(),
+                             "Is OneDrive installed and signed in on this computer?")
+
+
+def _backup_to_folder(folder, not_found_hint) -> tuple[bool, str]:
+    """Back up into a user-chosen folder, on top of the standard auto-backup.
+    Prunes only files matching the supermarket_<timestamp>.db naming pattern,
+    so anything else the user keeps in that folder is never touched."""
     if not folder:
         return False, "No backup folder configured."
     if not os.path.isdir(folder):
-        return False, (f"Backup folder not found:\n{folder}\n\n"
-                       "Is the USB / external drive plugged in?")
+        return False, f"Backup folder not found:\n{folder}\n\n{not_found_hint}"
 
+    store_folder = os.path.join(folder, _store_subdir(_db_path()))
     ts   = datetime.now().strftime("%Y%m%d_%H%M%S")
-    dest = os.path.join(folder, f"supermarket_{ts}.db")
+    dest = os.path.join(store_folder, f"supermarket_{ts}.db")
     ok, msg = do_backup(dest)
     if not ok:
         return False, msg
 
     try:
-        prune_backups(folder)
+        prune_backups(store_folder)
     except Exception:
         logging.exception("local-path backup pruning failed")
+
+    try:
+        copied = copy_images_to(folder)
+    except Exception as e:
+        logging.exception("product image backup failed")
+        return False, f"{msg}\n\nThe database was saved, but the product images were not:\n{e}"
+    if copied:
+        msg += f"\n{copied} new or changed product image{'s' if copied != 1 else ''} copied."
     return True, msg
+
+
+def _images_dir() -> str:
+    return os.path.join(_cfg.DATA_DIR, 'images')
+
+
+def copy_images_to(folder) -> int:
+    """Copy product images that are new or changed into folder/images.
+    Never deletes from the backup. Returns the number of files copied."""
+    src_dir = _images_dir()
+    if not os.path.isdir(src_dir):
+        return 0
+    dest_dir = os.path.join(folder, 'images')
+    os.makedirs(dest_dir, exist_ok=True)
+    copied = 0
+    for entry in os.scandir(src_dir):
+        if not entry.is_file():
+            continue
+        dest = os.path.join(dest_dir, entry.name)
+        src_stat = entry.stat()
+        try:
+            have = os.stat(dest)
+            # FAT-formatted USB sticks store times to the nearest 2 seconds.
+            if have.st_size == src_stat.st_size and abs(have.st_mtime - src_stat.st_mtime) <= 2:
+                continue
+        except FileNotFoundError:
+            pass
+        shutil.copy2(entry.path, dest + '.tmp')
+        os.replace(dest + '.tmp', dest)
+        copied += 1
+    return copied
+
+
+def restore_images(backup_path) -> int:
+    """Put back any product images missing from this PC, from the images folder
+    saved alongside backup_path. Existing images are never overwritten.
+    Returns the number of files restored."""
+    here = os.path.dirname(os.path.abspath(backup_path))
+    for folder in (here, os.path.dirname(here)):   # second store sits one level down
+        src_dir = os.path.join(folder, 'images')
+        if os.path.isdir(src_dir):
+            break
+    else:
+        return 0
+    os.makedirs(_images_dir(), exist_ok=True)
+    restored = 0
+    for entry in os.scandir(src_dir):
+        dest = os.path.join(_images_dir(), entry.name)
+        if entry.is_file() and not entry.name.endswith('.tmp') and not os.path.exists(dest):
+            shutil.copy2(entry.path, dest)
+            restored += 1
+    return restored
+
+
+def _store_identity(path) -> tuple[str, str, bool]:
+    """(store_name, abn digits, has any products) for a database file."""
+    conn = sqlite3.connect(path)
+    try:
+        try:
+            s = dict(conn.execute(
+                "SELECT key, value FROM settings WHERE key IN ('store_name', 'store_abn')"))
+        except sqlite3.OperationalError:
+            s = {}
+        has_products = conn.execute("SELECT 1 FROM products LIMIT 1").fetchone() is not None
+    finally:
+        conn.close()
+    return ((s.get('store_name') or '').strip(),
+            re.sub(r'\D', '', s.get('store_abn') or ''), has_products)
+
+
+def wrong_store_message(src_path) -> str | None:
+    """A message for the user if src_path is a backup of a different store from
+    the active one, else None. An empty database (new PC) accepts any store."""
+    try:
+        live_name, live_abn, live_has_products = _store_identity(_db_path())
+    except sqlite3.Error:
+        return None     # a missing or damaged live database must still be restorable
+    src_name, src_abn, _ = _store_identity(src_path)
+    if not live_has_products:
+        return None
+    if live_abn and src_abn:
+        different = live_abn != src_abn
+    else:
+        different = bool(live_name and src_name and live_name.casefold() != src_name.casefold())
+    if not different:
+        return None
+    return (f"This is a backup of {src_name or 'another store'}, but you are logged in "
+            f"to {live_name or 'a different store'}.\n\nNothing has been changed. To restore "
+            f"it, log in to {src_name or 'that store'} first.")
 
 
 def get_last_backup_time() -> datetime | None:
@@ -239,7 +360,7 @@ def get_last_backup_time() -> datetime | None:
     try:
         timestamps = [
             m.group(1)
-            for f in os.listdir(_BACKUP_DIR)
+            for f in os.listdir(get_backup_dir())
             if (m := _BACKUP_RE.match(f))
         ]
         if timestamps:
@@ -304,7 +425,7 @@ def restore_backup(src_path) -> None:
     size_kb = os.path.getsize(src_path) / 1024
     logging.warning(
         "Database restore initiated: source=%s (%.1f KB) -> dest=%s",
-        src_path, size_kb, DATABASE_PATH,
+        src_path, size_kb, _db_path(),
     )
 
     # Release our own pooled handle before overwriting the file.
@@ -320,7 +441,10 @@ def restore_backup(src_path) -> None:
             raise RuntimeError(
                 f"Backup file failed re-validation (missing tables: {', '.join(sorted(missing))})"
             )
-        dest = sqlite3.connect(DATABASE_PATH)
+        wrong = wrong_store_message(src_path)
+        if wrong:
+            raise RuntimeError(wrong)
+        dest = sqlite3.connect(_db_path())
         try:
             src.backup(dest)
         finally:

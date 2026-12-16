@@ -458,48 +458,24 @@ class MainWindow(QMainWindow):
             self._refresh_last_backup_label()
 
     def _silent_auto_backup(self):
-        dest = backup_ctrl.silent_auto_backup()
-        if backup_ctrl.get_backup_local_path():
-            ok, msg = backup_ctrl.backup_to_local_path()
-            if ok:
-                logging.info("Extra local backup written: %s", msg.replace("\n", " "))
-            else:
-                # Never block app close on this — the drive may simply be unplugged.
-                logging.warning("Extra local backup failed: %s", msg.replace("\n", " "))
-        if dest:
-            return self._email_backup_async(dest)
-        return None
-
-    def _email_backup_async(self, backup_path):
-        to_address = backup_ctrl.get_backup_email()
-        logging.info(f"Backup email: to_address='{to_address}', path='{backup_path}'")
-        if not to_address:
-            logging.warning("Backup email: backup_email setting is empty — skipping.")
-            return None
-
-        def _send():
-            logging.info(f"Backup email thread: starting send to {to_address}")
+        backup_ctrl.silent_auto_backup()
+        extras = (
+            ("USB", backup_ctrl.get_backup_local_path, backup_ctrl.backup_to_local_path),
+            ("Offsite", backup_ctrl.get_backup_offsite_path, backup_ctrl.backup_to_offsite_path),
+        )
+        for name, get_path, run in extras:
+            # One destination failing must not stop the other, or block app close.
             try:
-                from utils.email_graph import send_backup
-                send_backup(backup_path, to_address)
-                logging.info(f"Backup email thread: sent successfully to {to_address}")
-            except ImportError as e:
-                logging.error(
-                    f"Backup email thread: email library unavailable ({e}). "
-                    "Ensure 'msal' is installed: pip install msal"
-                )
-            except RuntimeError as e:
-                logging.error(
-                    f"Backup email thread: configuration error — {e}. "
-                    "Check Email Configuration in Settings."
-                )
-            except Exception as e:
-                logging.error(f"Backup email thread: send failed: {e}", exc_info=True)
-
-        t = threading.Thread(target=_send, daemon=True)
-        t.start()
-        logging.info("Backup email thread: started")
-        return t
+                if not get_path():
+                    continue
+                ok, msg = run()
+            except Exception:
+                logging.exception("%s backup failed", name)
+                continue
+            if ok:
+                logging.info("%s backup written: %s", name, msg.replace("\n", " "))
+            else:
+                logging.warning("%s backup failed: %s", name, msg.replace("\n", " "))
 
     def _manual_backup(self):
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -542,6 +518,10 @@ class MainWindow(QMainWindow):
                 f"Missing tables: {', '.join(missing)}"
             )
             return
+        wrong = backup_ctrl.wrong_store_message(src_path)
+        if wrong:
+            QMessageBox.critical(self, "Different Store", wrong)
+            return
         reply = QMessageBox.warning(
             self, "Restore Backup",
             f"This will REPLACE your current data with the selected backup:\n\n"
@@ -578,9 +558,18 @@ class MainWindow(QMainWindow):
             logging.exception("Database restore failed")
             QMessageBox.critical(self, "Restore Failed", f"Could not restore backup:\n{e}")
             return
+        images_note = ""
+        try:
+            restored = backup_ctrl.restore_images(src_path)
+            if restored:
+                images_note = f"Product images put back: {restored}\n\n"
+        except Exception as e:
+            logging.exception("Product image restore failed")
+            images_note = f"The product images could not be copied back:\n{e}\n\n"
         QMessageBox.information(
             self, "Restore Complete",
             f"Backup restored successfully.\n\n"
+            f"{images_note}"
             f"Your previous data was saved to:\n{safety_dest}\n\n"
             f"Please restart the app now for changes to take effect."
         )
@@ -591,9 +580,7 @@ class MainWindow(QMainWindow):
 
         def _backup_work():
             try:
-                email_thread = self._silent_auto_backup()
-                if email_thread is not None:
-                    email_thread.join(timeout=30)
+                self._silent_auto_backup()
             except Exception as e:
                 logging.error(f"Backup on close failed: {e}", exc_info=True)
 

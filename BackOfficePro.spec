@@ -75,7 +75,7 @@ a = Analysis(
         'reportlab.graphics.barcode.usps',
         'reportlab.graphics.barcode.usps4s',
         'reportlab.graphics.barcode.ecc200datamatrix',
-        # Microsoft auth (email backup)
+        # Microsoft auth (PO and report emails)
         'msal',
         'msal.application',
         'requests',

@@ -34,7 +34,7 @@ class TestDoBackup:
         src = self._make_src_db(tmp_path)
         import database.connection as conn_module
         monkeypatch.setattr(conn_module, "DATABASE_PATH", src)
-        monkeypatch.setattr(backup_ctrl, "DATABASE_PATH", src)
+        monkeypatch.setattr("database.connection.DATABASE_PATH", src)
         dest = str(tmp_path / "backups" / "backup.db")
         ok, msg = backup_ctrl.do_backup(dest)
         assert ok is True
@@ -42,14 +42,14 @@ class TestDoBackup:
 
     def test_do_backup_creates_file(self, tmp_path, monkeypatch):
         src = self._make_src_db(tmp_path)
-        monkeypatch.setattr(backup_ctrl, "DATABASE_PATH", src)
+        monkeypatch.setattr("database.connection.DATABASE_PATH", src)
         dest = str(tmp_path / "backups" / "backup.db")
         backup_ctrl.do_backup(dest)
         assert os.path.exists(dest)
 
     def test_do_backup_file_is_readable_sqlite(self, tmp_path, monkeypatch):
         src = self._make_src_db(tmp_path)
-        monkeypatch.setattr(backup_ctrl, "DATABASE_PATH", src)
+        monkeypatch.setattr("database.connection.DATABASE_PATH", src)
         dest = str(tmp_path / "backups" / "backup.db")
         backup_ctrl.do_backup(dest)
         conn = sqlite3.connect(dest)
@@ -58,7 +58,7 @@ class TestDoBackup:
         assert val == 42
 
     def test_do_backup_returns_false_on_bad_path(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(backup_ctrl, "DATABASE_PATH", "/nonexistent/source.db")
+        monkeypatch.setattr(backup_ctrl, "_db_path", lambda: "/nonexistent/source.db")
         ok, msg = backup_ctrl.do_backup(str(tmp_path / "backup.db"))
         assert ok is False
         assert msg  # error message present
@@ -157,17 +157,6 @@ class TestGetLastBackupTime:
         assert backup_ctrl.get_last_backup_time() is None
 
 
-# ── get_backup_email ──────────────────────────────────────────────────────────
-
-def test_get_backup_email_returns_str(test_db):
-    result = backup_ctrl.get_backup_email()
-    assert isinstance(result, str)
-
-
-def test_get_backup_email_returns_empty_when_not_set(test_db):
-    assert backup_ctrl.get_backup_email() == ""
-
-
 # ── silent_auto_backup ────────────────────────────────────────────────────────
 
 class TestSilentAutoBackup:
@@ -182,7 +171,7 @@ class TestSilentAutoBackup:
     def test_returns_path_on_success(self, tmp_path, monkeypatch):
         src = self._make_src_db(tmp_path)
         backup_dir = str(tmp_path / "backups")
-        monkeypatch.setattr(backup_ctrl, "DATABASE_PATH", src)
+        monkeypatch.setattr("database.connection.DATABASE_PATH", src)
         monkeypatch.setattr(backup_ctrl, "_BACKUP_DIR", backup_dir)
         result = backup_ctrl.silent_auto_backup()
         assert result is not None
@@ -191,7 +180,7 @@ class TestSilentAutoBackup:
     def test_backup_file_actually_created(self, tmp_path, monkeypatch):
         src = self._make_src_db(tmp_path)
         backup_dir = str(tmp_path / "backups")
-        monkeypatch.setattr(backup_ctrl, "DATABASE_PATH", src)
+        monkeypatch.setattr("database.connection.DATABASE_PATH", src)
         monkeypatch.setattr(backup_ctrl, "_BACKUP_DIR", backup_dir)
         result = backup_ctrl.silent_auto_backup()
         assert os.path.exists(result)
@@ -200,7 +189,7 @@ class TestSilentAutoBackup:
         src = self._make_src_db(tmp_path)
         backup_dir = str(tmp_path / "backups")
         os.makedirs(backup_dir)
-        monkeypatch.setattr(backup_ctrl, "DATABASE_PATH", src)
+        monkeypatch.setattr("database.connection.DATABASE_PATH", src)
         monkeypatch.setattr(backup_ctrl, "_BACKUP_DIR", backup_dir)
         # Four backups from one long-ago day: beyond the newest few, only the
         # newest of that day/month is worth keeping.
@@ -213,7 +202,7 @@ class TestSilentAutoBackup:
         assert "supermarket_20200101_110000.db" in remaining
 
     def test_returns_none_on_bad_source(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(backup_ctrl, "DATABASE_PATH", "/nonexistent/source.db")
+        monkeypatch.setattr(backup_ctrl, "_db_path", lambda: "/nonexistent/source.db")
         monkeypatch.setattr(backup_ctrl, "_BACKUP_DIR", str(tmp_path / "backups"))
         result = backup_ctrl.silent_auto_backup()
         assert result is None
@@ -224,7 +213,7 @@ class TestSilentAutoBackup:
         src = self._make_src_db(tmp_path)
         backup_dir = str(tmp_path / "backups")
         os.makedirs(backup_dir)
-        monkeypatch.setattr(backup_ctrl, "DATABASE_PATH", src)
+        monkeypatch.setattr("database.connection.DATABASE_PATH", src)
         monkeypatch.setattr(backup_ctrl, "_BACKUP_DIR", backup_dir)
         for h in (8, 9, 10, 11):
             (tmp_path / "backups" / f"supermarket_20200101_{h:02d}0000.db").write_text("")
@@ -263,7 +252,7 @@ class TestRestoreBackup:
         conn.commit()
         conn.close()
         dest = str(tmp_path / "dest.db")
-        monkeypatch.setattr(backup_ctrl, "DATABASE_PATH", dest)
+        monkeypatch.setattr("database.connection.DATABASE_PATH", dest)
         with pytest.raises(RuntimeError, match="missing tables"):
             backup_ctrl.restore_backup(src)
 
@@ -272,7 +261,7 @@ class TestRestoreBackup:
         src = str(tmp_path / "valid_src.db")
         self._make_full_db(src)
         dest = str(tmp_path / "dest.db")
-        monkeypatch.setattr(backup_ctrl, "DATABASE_PATH", dest)
+        monkeypatch.setattr("database.connection.DATABASE_PATH", dest)
         backup_ctrl.restore_backup(src)
         assert os.path.exists(dest)
         conn = sqlite3.connect(dest)
@@ -289,7 +278,7 @@ class TestRestoreBackup:
         src = str(tmp_path / "valid_src.db")
         self._make_full_db(src)
         dest = str(tmp_path / "dest.db")
-        monkeypatch.setattr(backup_ctrl, "DATABASE_PATH", dest)
+        monkeypatch.setattr("database.connection.DATABASE_PATH", dest)
         backup_ctrl.restore_backup(src)
         assert calls, "apply_migrations() was not called after restore"
 
@@ -316,7 +305,7 @@ class TestBackupToLocalPath:
         assert "plugged in" in msg
 
     def test_writes_timestamped_backup_into_folder(self, test_db, tmp_path, monkeypatch):
-        monkeypatch.setattr(backup_ctrl, "DATABASE_PATH", test_db)
+        monkeypatch.setattr("database.connection.DATABASE_PATH", test_db)
         folder = tmp_path / "usb"
         folder.mkdir()
         self._set_path(str(folder))
@@ -332,7 +321,7 @@ class TestBackupToLocalPath:
         assert "products" in tables
 
     def test_prune_applies_policy_and_ignores_unrelated_files(self, test_db, tmp_path, monkeypatch):
-        monkeypatch.setattr(backup_ctrl, "DATABASE_PATH", test_db)
+        monkeypatch.setattr("database.connection.DATABASE_PATH", test_db)
         folder = tmp_path / "usb"
         folder.mkdir()
         self._set_path(str(folder))
@@ -360,7 +349,7 @@ class TestBackupToLocalPath:
         folder = tmp_path / "usb"
         folder.mkdir()
         self._set_path(str(folder))
-        monkeypatch.setattr(backup_ctrl, "DATABASE_PATH", "/nonexistent/source.db")
+        monkeypatch.setattr(backup_ctrl, "_db_path", lambda: "/nonexistent/source.db")
 
         ok, msg = backup_ctrl.backup_to_local_path()
 
@@ -369,7 +358,7 @@ class TestBackupToLocalPath:
         assert not list(folder.glob("supermarket_*.db"))
 
     def test_pruning_failure_does_not_prevent_success(self, test_db, tmp_path, monkeypatch):
-        monkeypatch.setattr(backup_ctrl, "DATABASE_PATH", test_db)
+        monkeypatch.setattr("database.connection.DATABASE_PATH", test_db)
         folder = tmp_path / "usb"
         folder.mkdir()
         self._set_path(str(folder))

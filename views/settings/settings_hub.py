@@ -13,7 +13,7 @@ _CARDS = [
     ("🏬", "Store Details",   "Store name, address, phone, ABN and contact emails",       "StoreDetailsScreen"),
     ("👤", "Users",           "Add, edit, deactivate users and reset PINs",                "UsersScreen"),
     ("📦", "Purchase Orders", "Email config for sending POs and the PO PDF export folder", "PurchaseOrdersScreen"),
-    ("💾", "Backup",          "Automatic email backup and local/USB backup folder",        "BackupScreen"),
+    ("💾", "Backup",          "USB and offsite (OneDrive) backup folders",        "BackupScreen"),
     ("📈", "Daily Report",    "Email yesterday's sales, GST, margin and customers as a PDF", "DailyReportScreen"),
     ("🔌", "Stocktake / API", "API key for Stocktake App and RetailPOSPro",                "ApiAccessScreen"),
     ("🧮", "Tax Rates",       "Default store-wide GST rate",                               "TaxRatesScreen"),

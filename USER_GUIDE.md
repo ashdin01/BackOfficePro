@@ -433,11 +433,18 @@ BackOfficePro can send purchase orders and backup files by email via Microsoft 3
 
 Contact your IT administrator or Microsoft 365 admin to obtain these values.
 
-### Backup Email
+### Backup folders
 
-Enter an email address to automatically receive a database backup every time the app is closed. Leave blank to disable email backups.
+Every time you close the app, a backup is saved to `BackOfficeBackups` in your home folder (the second store saves to its own folder inside it). Daily, weekly and monthly copies are kept and older ones are removed automatically.
 
----
+You can add two more copies in **Settings → Backup**, set separately for each store:
+
+- **Also back up to** — a USB stick or external drive. Protects against the computer failing.
+- **Offsite folder** — a folder inside OneDrive. OneDrive uploads it by itself, which protects against theft or fire. Don't share this folder.
+
+Both include product images.
+
+To restore, click **Restore Backup** and pick a `supermarket_….db` file from any of these folders. Product images missing from the computer are put back from the `images` folder beside it. A backup from the other store is refused.
 
 ## Backup & Restore
 
@@ -445,7 +452,7 @@ Protecting your data is critical. BackOfficePro provides three layers of backup.
 
 ### Automatic Backup on Close
 
-Every time you close the app, a backup is silently saved to `~/BackOfficeBackups/` (a folder in your home directory). The last 30 backups are kept; older ones are deleted automatically. If a backup email address is configured, the backup is also emailed.
+Every time you close the app, a backup is silently saved. See **Backup folders** for where it goes and how to restore it.
 
 ### Manual Backup
 
