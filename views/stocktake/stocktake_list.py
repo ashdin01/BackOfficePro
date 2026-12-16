@@ -1,3 +1,5 @@
+import logging
+
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
     QTableWidget, QTableWidgetItem, QLabel, QHeaderView,
@@ -52,8 +54,23 @@ class StocktakeList(BaseView):
 
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setInterval(10000)
-        self._refresh_timer.timeout.connect(self.load)
+        self._refresh_timer.timeout.connect(self._auto_refresh)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.load()
         self._refresh_timer.start()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self._refresh_timer.stop()
+
+    def _auto_refresh(self):
+        # Nobody asked for this refresh, so a failure is logged, not shown.
+        try:
+            self._load()
+        except Exception:
+            logging.warning("Stocktake list auto-refresh failed", exc_info=True)
 
     def _load(self):
         rows = stocktake_ctrl.get_all_sessions()

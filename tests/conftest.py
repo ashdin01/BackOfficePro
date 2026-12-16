@@ -6,8 +6,29 @@ Every test that touches the database receives a fresh, isolated SQLite DB
 ever reads or writes the production database.
 """
 import sqlite3
+import sys
 import pytest
 from database.schema import SCHEMA
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(item):
+    """Stop any timer a test left running.
+
+    Views poll on QTimers. One that survives its test fires during a later test,
+    against a database that no longer exists, and can abort the whole run.
+    """
+    try:
+        return (yield)
+    finally:
+        # Only tests that use Qt can leave one, and looking is not free.
+        widgets_mod = sys.modules.get("PyQt6.QtWidgets") if "qtbot" in item.fixturenames else None
+        app = widgets_mod.QApplication.instance() if widgets_mod else None
+        if isinstance(app, widgets_mod.QApplication if widgets_mod else ()):
+            from PyQt6.QtCore import QTimer
+            for widget in app.topLevelWidgets():
+                for timer in widget.findChildren(QTimer):
+                    timer.stop()
 
 
 def _multimedia_loads() -> bool:

@@ -259,6 +259,13 @@ class TestRefresh:
         view._auto_refresh()
         assert view.table.rowCount() == 2
 
+    def test_a_failed_auto_refresh_is_logged_not_raised(self, view, monkeypatch, caplog):
+        def locked(session_id):
+            raise RuntimeError("database is locked")
+        monkeypatch.setattr(stocktake_ctrl, "get_session", locked)
+        view._auto_refresh()
+        assert "auto-refresh failed" in caplog.text
+
     def test_closing_stops_the_timer(self, view):
         assert view._refresh_timer.isActive()
         view.close()

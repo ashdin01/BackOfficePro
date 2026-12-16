@@ -202,3 +202,38 @@ class TestNewSessionDialog:
         dialog._create()
         assert mocked_boxes.errors == ["Could not create stocktake session."]
         assert dialog.created_id is None
+
+
+class TestAutoRefresh:
+    """The 10s refresh must not outlive the screen: a timer firing after a test's
+    database had gone used to abort the whole CI run."""
+
+    def test_not_running_until_the_screen_is_shown(self, qtbot, test_db):
+        widget = list_mod.StocktakeList()
+        qtbot.addWidget(widget)
+        assert not widget._refresh_timer.isActive()
+
+    def test_runs_only_while_the_screen_is_visible(self, list_view):
+        assert list_view._refresh_timer.isActive()
+        list_view.hide()
+        assert not list_view._refresh_timer.isActive()
+        list_view.show()
+        assert list_view._refresh_timer.isActive()
+        list_view.close()
+        assert not list_view._refresh_timer.isActive()
+
+    def test_coming_back_to_the_screen_refreshes_straight_away(self, list_view):
+        list_view.hide()
+        stocktake_ctrl.create_session("Started elsewhere")
+        list_view.show()
+        assert list_view.table.rowCount() == 1
+
+    def test_a_failed_background_refresh_is_silent(self, list_view, monkeypatch):
+        import views.base_view as base_mod
+        shown = []
+        monkeypatch.setattr(base_mod, "show_error", lambda *a, **k: shown.append(a))
+        def locked():
+            raise RuntimeError("database is locked")
+        monkeypatch.setattr(stocktake_ctrl, "get_all_sessions", locked)
+        list_view._refresh_timer.timeout.emit()
+        assert shown == []

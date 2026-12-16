@@ -1,3 +1,5 @@
+import logging
+
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
     QTableWidget, QTableWidgetItem, QHeaderView, QMessageBox,
@@ -142,7 +144,10 @@ class StocktakeSession(BaseView):
 
     def _auto_refresh(self):
         if self._session and self._session['status'] == 'OPEN':
-            self._load(keep_focus=True)
+            try:
+                self._load(keep_focus=True)
+            except Exception:
+                logging.warning("Stocktake session auto-refresh failed", exc_info=True)
 
     def closeEvent(self, event):
         self._refresh_timer.stop()
