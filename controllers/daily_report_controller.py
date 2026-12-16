@@ -224,10 +224,10 @@ def run_scheduled() -> str:
     """Entry point for `BackOfficePro.exe --daily-report` (Windows Task Scheduler).
 
     Catches up the ATRIA imports first (a no-op when the 6am task already did
-    them), pulls the hourly figures for the customer count, then sends.
+    them), pulls the hourly figures for the customer count, then sends. The
+    import runs even with the email switched off: this task follows the app
+    across updates, so it is the backstop for a 6am task that stopped working.
     """
-    if not is_enabled():
-        return "off"
     try:
         import scripts.fetch_atria_sales as atria
         if not atria._active_store_is_atria_store():

@@ -231,6 +231,8 @@ BackOfficePro can email a one-page PDF of yesterday's trading: sales inc. and ex
 3. Use **Send test now** to check it arrives.
 4. On the shop PC, click **Schedule on this PC** once. That adds a Windows scheduled task for 6:30am, after the 6am ATRIA import. The PC must be on and signed in.
 
+The 6:30am task also imports the ATRIA sales if the 6am import didn't run, even with the email switched off. After installing a new version of BackOfficePro, open it and log in once: the task is moved to the new version automatically.
+
 Each day's report is sent once. If there are no sales imported by the time the task runs, a short email says so instead. Margin is worked out only on products that have a cost price, at today's cost.
 
 ---

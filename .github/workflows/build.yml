@@ -68,6 +68,9 @@ jobs:
       - name: Verify dynamically-loaded screens are bundled
         run: python ci/verify_bundle.py dist/BackOfficePro/BackOfficePro.exe
 
+      - name: Verify scheduled tasks follow the app to a new folder
+        run: python ci/verify_scheduled_tasks.py
+
       - name: Zip release folder
         shell: pwsh
         run: |

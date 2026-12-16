@@ -577,6 +577,8 @@ def main():
         from database.audit_context import set_context
         set_context(user.get('username', ''), 'UI')
         _start_atria_sync()
+        from utils.scheduled_tasks import start as _repoint_scheduled_tasks
+        _repoint_scheduled_tasks()
         from views.main_window import MainWindow
         login_win[0].hide()
         main_win[0] = MainWindow(current_user=user, api_thread=api_thread)

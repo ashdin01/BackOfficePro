@@ -279,9 +279,11 @@ class TestScheduledRun:
         ctrl.run_scheduled()
         assert calls[0] == "retry"
 
-    def test_switched_off_does_nothing_at_all(self, calls):
+    def test_email_switched_off_still_imports(self, calls, monkeypatch, outbox):
+        monkeypatch.setattr(ctrl, "send_if_due", lambda **kw: "off")
         settings_ctrl.set_setting(ctrl.ENABLED_KEY, "0")
-        assert ctrl.run_scheduled() == "off" and calls == []
+        assert ctrl.run_scheduled() == "off"
+        assert calls == ["sync", "hourly"] and outbox == []
 
     def test_another_stores_database_is_left_alone(self, calls, monkeypatch):
         import scripts.fetch_atria_sales as atria

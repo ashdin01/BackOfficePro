@@ -81,9 +81,10 @@ class DailyReportScreen(QWidget):
         self.schedule_btn.setEnabled(_can_schedule())
         sform.addRow("", self.schedule_btn)
         help_text = ("Press once, on the shop PC. It adds a Windows scheduled task that runs a "
-                     "little after the 6am ATRIA import. The PC must be on and signed in; "
-                     "BackOfficePro does not need to be open. Without it, the report goes out "
-                     "the first time someone logs in to BackOfficePro.")
+                     "little after the 6am ATRIA import, imports the sales if that didn't, and "
+                     "sends the report if the email is switched on. The PC must be on and signed "
+                     "in; BackOfficePro does not need to be open. After an update, open "
+                     "BackOfficePro once and the task moves to the new version.")
         if not _can_schedule():
             help_text += " (Available in the installed app on Windows.)"
         help_lbl = QLabel(help_text)
@@ -183,5 +184,5 @@ class DailyReportScreen(QWidget):
         else:
             QMessageBox.information(
                 self, "Scheduled",
-                f"The report will be checked and sent every day at {self.time.text()}.\n\n"
-                "Make sure the automatic email is ticked and saved.")
+                f"Every day at {self.time.text()}, BackOfficePro will import any missing sales.\n\n"
+                "To get the report emailed too, make sure the automatic email is ticked and saved.")
