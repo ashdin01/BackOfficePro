@@ -167,6 +167,9 @@ def show_receipt_dialog(parent, reference: str):
     header.addRow("Receipt #", QLabel(reference))
     if is_refund and txn.get('original_reference'):
         header.addRow("Original Sale", QLabel(txn['original_reference']))
+    elif is_refund and txn.get('reason'):
+        stock = "back on the shelf" if txn.get('restocked') else "thrown out"
+        header.addRow("No receipt", QLabel(f"{txn['reason']} — {stock}"))
     header.addRow("Date/Time", QLabel(str(txn.get('received_at') or txn.get('sale_date') or '')))
     header.addRow("Operator", QLabel(txn.get('operator') or ''))
     if txn.get('payment_method'):

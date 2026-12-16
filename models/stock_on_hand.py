@@ -1,7 +1,7 @@
 import sqlite3
 from datetime import datetime
 
-from config.constants import MOVE_ADJUSTMENT_IN, MOVE_RETURN
+from config.constants import MOVE_ADJUSTMENT_IN, MOVE_RETURN, MOVE_WASTAGE
 from database.connection import db_conn
 
 
@@ -175,13 +175,110 @@ def get_sale_header(reference: str):
 
 
 def get_refund_header(reference: str):
-    """Return the pos_refunds ledger row (including original_reference — the
-    sale it refunds) for a refund reference, or None."""
+    """Return the ledger row for a refund reference, or None. A refund against a
+    sale carries original_reference; a no-receipt refund carries reason,
+    payment_method and restocked instead."""
     with db_conn() as conn:
         row = conn.execute(
             "SELECT * FROM pos_refunds WHERE reference = ?", (reference,)
         ).fetchone()
+        if row is None:
+            row = conn.execute(
+                "SELECT * FROM pos_open_refunds WHERE reference = ?", (reference,)
+            ).fetchone()
         return dict(row) if row else None
+
+
+def record_pos_open_refund_atomic(refund_reference: str, refund_date: str, operator: str,
+                                  payment_method: str, reason: str, restock: bool,
+                                  lines: list, subtotal: float | None = None,
+                                  gst_amount: float | None = None,
+                                  total: float | None = None) -> bool:
+    """
+    Record a POS refund that has no original sale (customer had no receipt).
+
+    lines: list of {barcode (alias-resolved), qty, line_total, description}, positive
+    numbers. Sales are reduced either way. The item always comes back as a RETURN;
+    if it isn't going back on the shelf, a matching WASTAGE follows it, so stock
+    ends where it started and the loss is visible in movement history.
+
+    Returns True if newly recorded, False if refund_reference was already processed.
+    """
+    try:
+        datetime.strptime(refund_date, "%Y-%m-%d")
+    except (ValueError, TypeError):
+        raise ValueError(f"refund_date must be YYYY-MM-DD, got: {refund_date!r}")
+
+    from database.audit_context import get_source
+    src = get_source()
+    with db_conn() as conn:
+        try:
+            conn.execute("""
+                INSERT INTO pos_open_refunds
+                    (reference, refund_date, operator, payment_method, reason, restocked,
+                     subtotal, gst_amount, total)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (refund_reference, refund_date, operator, payment_method, reason,
+                  int(restock), subtotal, gst_amount, total))
+        except sqlite3.IntegrityError:
+            conn.rollback()
+            return False
+
+        for item in lines:
+            barcode = item['barcode']
+            qty     = float(item['qty'])
+            if not barcode or qty <= 0:
+                continue
+            line_total  = float(item['line_total'])
+            description = item.get('description', '')
+
+            su = conn.execute(
+                "SELECT master_barcode, unit_qty FROM product_selling_units "
+                "WHERE barcode = ? AND active = 1",
+                (barcode,)
+            ).fetchone()
+            if su:
+                barcode = su['master_barcode']
+                qty     = qty * (su['unit_qty'] or 1)
+
+            conn.execute("""
+                INSERT INTO stock_movements
+                    (barcode, movement_type, quantity, reference, notes, created_by, source,
+                     unit_price, line_total, tax_rate)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (barcode, MOVE_RETURN, qty, refund_reference, description, operator, src,
+                  None, line_total, None))
+
+            if restock:
+                conn.execute("""
+                    INSERT INTO stock_on_hand (barcode, quantity)
+                    VALUES (?, ?)
+                    ON CONFLICT(barcode) DO UPDATE SET
+                        quantity = quantity + excluded.quantity,
+                        last_updated = CURRENT_TIMESTAMP
+                """, (barcode, qty))
+            else:
+                conn.execute("""
+                    INSERT INTO stock_movements
+                        (barcode, movement_type, quantity, reference, notes, created_by, source)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, (barcode, MOVE_WASTAGE, -qty, refund_reference,
+                      f"Refunded and thrown out: {reason}", operator, src))
+
+            plu_row = conn.execute(
+                "SELECT plu FROM products WHERE barcode = ?", (barcode,)
+            ).fetchone()
+            plu = plu_row['plu'] if plu_row and plu_row['plu'] else barcode
+            conn.execute("""
+                INSERT INTO sales_daily (sale_date, plu, plu_name, quantity, sales_dollars)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(sale_date, plu) DO UPDATE SET
+                    quantity      = quantity      + excluded.quantity,
+                    sales_dollars = sales_dollars + excluded.sales_dollars
+            """, (refund_date, plu, description, -qty, -line_total))
+
+        conn.commit()
+        return True
 
 
 def record_pos_sale_atomic(reference: str, sale_date: str, operator: str, items: list,

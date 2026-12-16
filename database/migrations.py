@@ -1000,6 +1000,26 @@ def migrate_v90(conn):
     conn.commit()
 
 
+def migrate_v91(conn):
+    """POS refunds made without a receipt, so with no original sale to link to."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS pos_open_refunds (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            reference      TEXT NOT NULL UNIQUE,
+            refund_date    TEXT NOT NULL,
+            operator       TEXT NOT NULL DEFAULT '',
+            payment_method TEXT NOT NULL,
+            reason         TEXT NOT NULL,
+            restocked      INTEGER NOT NULL,
+            received_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+            subtotal       REAL,
+            gst_amount     REAL,
+            total          REAL
+        )
+    """)
+    conn.commit()
+
+
 _MIGRATIONS: dict[int, tuple] = {
     55: (migrate_v55, "no_negative_soh flag on departments (FRESH on); db_meta dedupe"),
     56: (migrate_v56, "online_available flag on products for shop.littleredapple.com.au"),
@@ -1037,4 +1057,5 @@ _MIGRATIONS: dict[int, tuple] = {
     88: (migrate_v88, "market_order, from_phone and market_placeholder for afternoon orders from the phone"),
     89: (migrate_v89, "received POs stay active until closed (archived ones become CLOSED); backfill purchase_orders.received_at"),
     90: (migrate_v90, "packaging_cost and cost_note on product_selling_units"),
+    91: (migrate_v91, "pos_open_refunds table for POS refunds without a receipt"),
 }

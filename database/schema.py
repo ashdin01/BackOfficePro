@@ -624,6 +624,21 @@ CREATE TABLE IF NOT EXISTS pos_refund_lines (
 );
 CREATE INDEX IF NOT EXISTS idx_pos_refund_lines_refund ON pos_refund_lines(refund_id);
 
+-- POS refunds with no original sale to link to (customer has no receipt).
+CREATE TABLE IF NOT EXISTS pos_open_refunds (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    reference      TEXT NOT NULL UNIQUE,
+    refund_date    TEXT NOT NULL,
+    operator       TEXT NOT NULL DEFAULT '',
+    payment_method TEXT NOT NULL,
+    reason         TEXT NOT NULL,
+    restocked      INTEGER NOT NULL,
+    received_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    subtotal       REAL,
+    gst_amount     REAL,
+    total          REAL
+);
+
 -- POS suspend/resume ("hold sale"): RetailPOSPro terminals share no local
 -- datastore, so BackOfficePro is the cross-terminal source of truth for
 -- sales that have been parked mid-transaction and not yet completed.

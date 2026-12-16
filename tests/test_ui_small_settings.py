@@ -26,7 +26,7 @@ class TestSettingsHub:
         import views.settings.settings_hub as hub
         screen = _show(qtbot, hub.SettingsHub())
         cards = [b for b in screen.findChildren(QPushButton)]
-        assert len(cards) == len(hub._CARDS) == 9
+        assert len(cards) == len(hub._CARDS) == 10
 
     @pytest.mark.parametrize("key", [c[3] for c in __import__("views.settings.settings_hub",
                                                               fromlist=["_CARDS"])._CARDS])
@@ -54,6 +54,7 @@ class TestSettingsHub:
             "StoreDetailsScreen": "settings_store", "UsersScreen": "settings_users",
             "PurchaseOrdersScreen": "settings_purchase_orders", "BackupScreen": "settings_backup",
             "ApiAccessScreen": "settings_api", "TaxRatesScreen": "settings_tax",
+            "DailyReportScreen": "settings_daily_report",
             "LabelPrintingScreen": "settings_labels", "ScaleLabelsScreen": "settings_scale_labels",
             "MusicScreen": "settings_music"}[key]), key, Stub)
         hub._open_settings_screen(key, wins)

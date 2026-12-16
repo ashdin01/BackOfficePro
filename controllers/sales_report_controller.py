@@ -137,6 +137,44 @@ def record_pos_sale(reference: str, sale_date: str, operator: str, items: list,
     )
 
 
+def record_pos_open_refund(refund_reference: str, refund_date: str, operator: str,
+                           payment_method: str, reason: str, restock: bool, lines: list,
+                           subtotal: float | None = None, gst_amount: float | None = None,
+                           total: float | None = None) -> bool:
+    """
+    Record a POS refund made without a receipt (no original sale to validate against).
+    Returns True if newly recorded, False if this reference was already processed.
+    Raises ValueError on invalid input.
+    """
+    from models.barcode_alias import resolve as _resolve
+    import models.stock_on_hand as soh_model
+
+    if payment_method not in ('CASH', 'EFTPOS'):
+        raise ValueError(f"payment_method must be CASH or EFTPOS, got: {payment_method!r}")
+    if not reason:
+        raise ValueError("A reason is required for a refund without a receipt")
+
+    resolved_lines = []
+    for line in lines:
+        barcode = str(line.get('barcode', '')).strip()
+        qty     = float(line.get('qty', 0))
+        if not barcode or qty <= 0:
+            continue
+        resolved_lines.append({
+            'barcode':     _resolve(barcode),
+            'qty':         qty,
+            'line_total':  float(line.get('line_total', 0)),
+            'description': str(line.get('description', '')).strip(),
+        })
+    if not resolved_lines:
+        raise ValueError("Refund has no valid lines")
+
+    return soh_model.record_pos_open_refund_atomic(
+        refund_reference, refund_date, operator, payment_method, reason, restock,
+        resolved_lines, subtotal=subtotal, gst_amount=gst_amount, total=total,
+    )
+
+
 def record_pos_refund(refund_reference: str, original_reference: str, refund_date: str,
                        operator: str, lines: list,
                        subtotal: float | None = None,

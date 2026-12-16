@@ -650,6 +650,64 @@ def record_pos_refund():
         return _err("REFUND_ERROR", "Refund could not be recorded — try again", 500)
 
 
+@app.route("/api/v1/pos/open-refund", methods=["POST"])
+def record_pos_open_refund():
+    """
+    Record a RetailPOSPro refund made without a receipt. Same shape as /pos/refund,
+    without original_reference, plus:
+      "payment_method": "CASH" | "EFTPOS",
+      "reason":         "Poor quality",
+      "restock":        true    (false = thrown out, recorded as wastage)
+    """
+    if not _sale_rate_ok(request.remote_addr or ""):
+        logging.warning("API /pos/open-refund rate limit exceeded [client=%s req=%s]",
+                        request.remote_addr, getattr(g, 'request_id', '?'))
+        return _err("RATE_LIMIT", "Rate limit exceeded — slow down and retry", 429)
+
+    def _opt_float(v):
+        try:
+            return float(v) if v is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    data        = request.get_json(force=True) or {}
+    reference   = str(data.get("reference", "")).strip()
+    refund_date = str(data.get("refund_date", "")).strip()
+    lines       = data.get("lines", [])
+    restock     = data.get("restock")
+
+    if not reference or not refund_date or not lines or not isinstance(restock, bool):
+        return _err("MISSING_FIELD",
+                    "reference, refund_date, lines and a boolean restock are required", 400)
+
+    try:
+        datetime.strptime(refund_date, "%Y-%m-%d")
+    except ValueError:
+        return _err("INVALID_DATE", "refund_date must be YYYY-MM-DD", 400)
+
+    try:
+        is_new = sales_ctrl.record_pos_open_refund(
+            reference, refund_date, str(data.get("operator", "POS")).strip()[:64],
+            str(data.get("payment_method", "")).strip(),
+            str(data.get("reason", "")).strip()[:200], restock, lines,
+            subtotal=_opt_float(data.get("subtotal")),
+            gst_amount=_opt_float(data.get("gst_amount")),
+            total=_opt_float(data.get("total")))
+        return jsonify({"ok": True, "reference": reference, "duplicate": not is_new}), 200
+    except ValueError as e:
+        logging.warning("POST /pos/open-refund rejected [ref=%s req=%s]: %s",
+                        reference, getattr(g, 'request_id', '?'), e)
+        return _err("REFUND_REJECTED", str(e), 409)
+    except sqlite3.OperationalError as e:
+        if "locked" in str(e).lower():
+            return _err("DB_LOCKED", "Database busy — retry shortly", 503)
+        logging.exception("POST /pos/open-refund DB error [ref=%s]", reference)
+        return _err("REFUND_ERROR", "Refund could not be recorded", 500)
+    except Exception:
+        logging.exception("POST /pos/open-refund failed [ref=%s]", reference)
+        return _err("REFUND_ERROR", "Refund could not be recorded — try again", 500)
+
+
 @app.route("/api/v1/bundles")
 def list_bundles():
     """Return all active bundles with their eligible item barcodes — consumed by RetailPOSPro."""

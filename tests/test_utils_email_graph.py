@@ -20,6 +20,12 @@ if "keyring" not in sys.modules:
 
 import utils.email_graph as eg  # noqa: E402  (after sys.modules patch)
 
+
+@pytest.fixture(autouse=True)
+def _fake_msal(monkeypatch):
+    """Use the fake msal whichever test file imported email_graph first."""
+    monkeypatch.setattr(eg, "msal", _mock_msal)
+
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 _FULL_SETTINGS = {

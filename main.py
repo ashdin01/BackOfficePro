@@ -54,6 +54,20 @@ if '--api-server-mode' in sys.argv:
         _serve_tls(_flask_app, host='0.0.0.0', port=5050, threads=4)
     sys.exit(0)
 
+# ── Daily sales report entry-point (Windows Task Scheduler) ───────────
+# `BackOfficePro.exe --daily-report` emails yesterday's sales report and exits.
+# No window and no Qt, so it can run while the app is closed.
+if '--daily-report' in sys.argv:
+    logging.info("Daily report run starting (--daily-report)")
+    try:
+        from controllers.daily_report_controller import run_scheduled as _run_daily_report
+        _outcome = _run_daily_report()
+    except Exception:
+        logging.exception("Daily report run crashed")
+        sys.exit(1)
+    logging.info(f"Daily report run finished: {_outcome}")
+    sys.exit(1 if _outcome == 'send_failed' else 0)
+
 # ── Global exception handler — catches ALL unhandled crashes ─────────
 def _handle_exception(exc_type, exc_value, exc_tb):
     if issubclass(exc_type, KeyboardInterrupt):
@@ -274,6 +288,9 @@ def _start_atria_sync():
                 sync_missing_hourly_days(days=7)
             except Exception:
                 logging.exception("Atria hourly sync crashed")
+            # If the scheduled 6:30 run did not send yesterday's report, send it now.
+            from controllers.daily_report_controller import send_if_due
+            send_if_due()
         except Exception:
             logging.exception("Atria sync thread crashed")
 

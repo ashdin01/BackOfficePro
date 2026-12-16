@@ -222,6 +222,19 @@ Sales of a part or pack count towards the whole product on the order screen, in 
 
 ---
 
+## Daily Sales Report
+
+BackOfficePro can email a one-page PDF of yesterday's trading: sales inc. and ex. GST, GST collected, average margin, customers, average spend, sales by department and the top products.
+
+1. Open **Settings → Daily Report**.
+2. Enter the address to send it to, tick **Email yesterday's sales report automatically** and click **Save**. It uses the Microsoft 365 email already set up under Purchase Orders.
+3. Use **Send test now** to check it arrives.
+4. On the shop PC, click **Schedule on this PC** once. That adds a Windows scheduled task for 6:30am, after the 6am ATRIA import. The PC must be on and signed in.
+
+Each day's report is sent once. If there are no sales imported by the time the task runs, a short email says so instead. Margin is worked out only on products that have a cost price, at today's cost.
+
+---
+
 ## Product Sales History
 
 In Product Detail, click **📋 View Movement History** and open the **Sales over time** tab. It charts what the product sold by day, week or month over 3, 6, 12 months or all time. Pack sizes count as their single units and weighed products are shown in kg. Faded bars are periods that are unfinished or have days with no sales imported.
