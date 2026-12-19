@@ -222,21 +222,33 @@ def get_backup_offsite_path() -> str:
 def backup_to_local_path() -> tuple[bool, str]:
     """Snapshot the live DB and product images into the USB / external drive folder.
     Returns (success, message); an unconfigured path is reported as failure."""
-    return _backup_to_folder(get_backup_local_path(),
+    return _backup_to_folder(get_backup_local_path(), "local",
                              "Is the USB / external drive plugged in?")
 
 
 def backup_to_offsite_path() -> tuple[bool, str]:
     """Snapshot the live DB and product images into the offsite folder — a folder
     that OneDrive (or similar) uploads by itself. Returns (success, message)."""
-    return _backup_to_folder(get_backup_offsite_path(),
+    return _backup_to_folder(get_backup_offsite_path(), "offsite",
                              "Is OneDrive installed and signed in on this computer?")
 
 
-def _backup_to_folder(folder, not_found_hint) -> tuple[bool, str]:
-    """Back up into a user-chosen folder, on top of the standard auto-backup.
-    Prunes only files matching the supermarket_<timestamp>.db naming pattern,
-    so anything else the user keeps in that folder is never touched."""
+def _backup_to_folder(folder, kind, not_found_hint) -> tuple[bool, str]:
+    """Back up into a user-chosen folder and note how it went (for the health
+    check), on top of the standard auto-backup. Prunes only files matching the
+    supermarket_<timestamp>.db naming pattern, so anything else the user keeps
+    in that folder is never touched."""
+    ok, msg = _copy_to_folder(folder, not_found_hint)
+    if folder:        # an unset folder is not a failure, just not in use
+        try:
+            from controllers.health_controller import record_backup
+            record_backup(kind, ok, msg)
+        except Exception:
+            logging.exception("Could not record the %s backup result", kind)
+    return ok, msg
+
+
+def _copy_to_folder(folder, not_found_hint) -> tuple[bool, str]:
     if not folder:
         return False, "No backup folder configured."
     if not os.path.isdir(folder):

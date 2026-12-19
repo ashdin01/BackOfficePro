@@ -114,7 +114,24 @@ def generate_pdf(sale_date: date, output_path: str | None = None) -> str:
     return render(build(sale_date), settings_ctrl.get_all_settings(), output_path)
 
 
-def email_body(data: dict) -> str:
+def _health_section(checks) -> str:
+    """Nothing to read when all is well beyond a reassuring line; problems first
+    and prominent when not. checks is None when the checks could not be run."""
+    if checks is None:
+        return ""
+    from controllers import health_controller as health
+    found = health.problems(checks)
+    if not found:
+        return "<p style='color:#2e7d32'>✓ System checks: everything is working.</p>"
+    items = "".join(
+        f"<li><b>{html.escape(c.name)}</b>: {html.escape(c.detail)}</li>" for c in found)
+    return ("<div style='border-left:4px solid #c62828;padding:4px 12px;background:#fdecea'>"
+            f"<p><b>⚠ {len(found)} thing{'s' if len(found) != 1 else ''} need"
+            f"{'' if len(found) != 1 else 's'} attention in BackOfficePro</b></p>"
+            f"<ul>{items}</ul></div>")
+
+
+def email_body(data: dict, health_checks=None) -> str:
     """The headline figures as HTML, readable on a phone without opening the PDF."""
     def row(label, value):
         return (f"<tr><td style='padding:4px 16px 4px 0'>{label}</td>"
@@ -137,7 +154,8 @@ def email_body(data: dict) -> str:
     if change is not None:
         lines.append(row("vs same day last week", f"{change:+.1f}%"))
     lines.append(row("Month to date (inc. GST)", f"${data['month_to_date']:,.2f}"))
-    return (f"<p>Daily sales for {data['date']:%A %d %B %Y}</p>"
+    return (_health_section(health_checks)
+            + f"<p>Daily sales for {data['date']:%A %d %B %Y}</p>"
             f"<table style='border-collapse:collapse;font-family:sans-serif'>{''.join(lines)}</table>"
             "<p>The full report is attached.</p>")
 
@@ -147,12 +165,19 @@ def send_report(sale_date: date, to_address: str) -> None:
     from utils.email_graph import send_email
     from utils.daily_report_pdf import render
     data = build(sale_date)
+    try:
+        from controllers import health_controller
+        # Not the till connection: this can run while the app is closed.
+        checks = health_controller.run_checks(include_live=False)
+    except Exception:
+        logging.exception("System checks for the daily report failed")
+        checks = None
     store = settings_ctrl.get_setting("store_name", "") or "BackOfficePro"
     with tempfile.TemporaryDirectory() as folder:
         path = render(data, settings_ctrl.get_all_settings(),
                       os.path.join(folder, f"Daily_Sales_{sale_date.isoformat()}.pdf"))
         send_email(to_address, f"{store} — daily sales, {sale_date:%a %d %b}: ${data['inc']:,.2f}",
-                   email_body(data), attachment_path=path, body_type="HTML")
+                   email_body(data, checks), attachment_path=path, body_type="HTML")
 
 
 def latest_sale_date() -> date | None:

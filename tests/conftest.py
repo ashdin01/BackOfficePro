@@ -29,6 +29,13 @@ def pytest_runtest_teardown(item):
             for widget in app.topLevelWidgets():
                 for timer in widget.findChildren(QTimer):
                     timer.stop()
+        # The shop-music engine is one object for the whole process, owned by no
+        # window, so the loop above never finds its timer. Left running it polls
+        # settings every 30 s, whichever test (and database) happens to be current.
+        music = sys.modules.get("views.widgets.music_player")
+        engine = getattr(music, "_engine", None)
+        if engine is not None:
+            engine._timer.stop()
 
 
 def _multimedia_loads() -> bool:

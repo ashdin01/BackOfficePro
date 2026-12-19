@@ -68,6 +68,23 @@ The sidebar also shows your logged-in name and role, a **Lock** button to return
 
 The Home screen gives a live snapshot of the store at a glance.
 
+### System Health
+
+Under the stat cards, **System health** says whether the things that protect and feed the shop are still working. When all is well it's one green line. When something needs attention it lists what, in plain words, worst first. Click **Show all** to see every check.
+
+| Check | Goes amber / red when |
+|-------|-----------------------|
+| **Backup on this PC** | no backup for over a day / over three days |
+| **USB backup** | not copied for 3 days / 7 days, or the last copy failed (only if you've set a USB folder) |
+| **Offsite backup (OneDrive)** | not set up, or not copied for 2 days / 7 days, or the last copy failed |
+| **Sales import** | yesterday's sales aren't in by 9am / are two or more days behind, or the import failed |
+| **Tills** | no sale received from a till for 3 days |
+| **Daily sales email** | none sent for 3 days (only if switched on) |
+| **Disk space** | under 5 GB / under 1 GB free |
+| **Till and mobile connection** | the API isn't running, so tills and the mobile app can't connect |
+
+The daily sales email also carries a short line at the top: "everything is working", or what needs attention. That way a problem reaches you even if nobody looks at the Home screen.
+
 ### Stat Cards
 
 | Card | What it shows |

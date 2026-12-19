@@ -146,6 +146,10 @@ class HomeScreen(QWidget):
             cards.addWidget(card)
         root.addLayout(cards)
 
+        from views.widgets.health_panel import HealthPanel
+        self._health = HealthPanel()
+        root.addWidget(self._health)
+
         # ── Import Sales section ──────────────────────────────────────
         sep_imp = QFrame(); sep_imp.setFrameShape(QFrame.Shape.HLine)
         sep_imp.setStyleSheet(f"color: {styles.CLR_BORDER};")
@@ -466,5 +470,6 @@ class HomeScreen(QWidget):
         except Exception as e:
             logging.warning("HomeScreen refresh error: %s", e, exc_info=True)
 
+        self._health.refresh()
         self._update_import_status()
         self._refresh_upcoming_tasks()
