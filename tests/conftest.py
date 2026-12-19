@@ -62,6 +62,26 @@ def _isolated_backup_dir(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture()
+def log_in(test_db):
+    """log_in("MANAGER") makes that role the logged-in user, as the login screen does."""
+    from database.audit_context import set_context
+    names = iter(f"tester{n}" for n in range(1000))
+
+    def _log_in(role):
+        conn = sqlite3.connect(test_db)
+        name = next(names)
+        conn.execute("INSERT INTO users (username, full_name, role) VALUES (?, ?, ?)",
+                     (name, name, role))
+        conn.commit()
+        conn.close()
+        set_context(name, 'UI')
+        return name
+
+    yield _log_in
+    set_context('', '')
+
+
+@pytest.fixture()
 def test_db(tmp_path, monkeypatch):
     """Create a temp database with the full schema and patch get_connection to use it."""
     db_path = str(tmp_path / "test.db")

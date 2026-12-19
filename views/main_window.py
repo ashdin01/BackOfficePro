@@ -153,6 +153,11 @@ class MainWindow(QMainWindow):
 
         # ── Settings button (admin only) ──────────────────────────────
         if _role == "ADMIN":
+            from views.update_banner import UpdateBanner
+            self.update_banner = UpdateBanner()
+            self.update_banner.clicked.connect(self._open_updates)
+            sidebar_layout.addWidget(self.update_banner)
+            self.update_banner.start()
             settings_btn = QPushButton("⚙  Settings")
             settings_btn.setFixedHeight(34)
             settings_btn.setStyleSheet(
@@ -295,6 +300,13 @@ class MainWindow(QMainWindow):
         from views.settings.settings_hub import SettingsHub
         self._settings_win = SettingsHub()
         self._settings_win.show()
+
+    def _open_updates(self):
+        if self.current_user.get("role") != "ADMIN":
+            return
+        from views.settings.settings_updates import UpdatesScreen
+        self._updates_win = UpdatesScreen()
+        self._updates_win.show()
 
     def _lock(self, reason="manual"):
         """Lock the app and return to the login screen.

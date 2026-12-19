@@ -433,6 +433,16 @@ BackOfficePro can send purchase orders and backup files by email via Microsoft 3
 
 Contact your IT administrator or Microsoft 365 admin to obtain these values.
 
+### Updates
+
+BackOfficePro installs from a normal setup program (`BackOfficePro-Setup-x.y.z.exe`, from the GitHub releases page). It installs just for you, with no administrator password, and your data is kept somewhere else, so installing, updating or uninstalling never touches it.
+
+When a new version is out, a blue **Update available** button appears in the sidebar (admins only). Click it, or open **Settings → Updates**, read what's new and click **Update Now**. BackOfficePro backs up every store's data, downloads the update, checks it hasn't been damaged, closes, installs and reopens by itself. It takes about a minute, and the tills and mobile app lose their connection for that time. Nothing ever updates without you clicking.
+
+**Go back:** after an update, **Settings → Updates** offers **Go back to** the previous version. If the update changed your database, going back puts the data back as it was just before the update, so anything entered since is lost. The screen says so, and a copy of the current data is kept first. If the update did not change your data, nothing is lost.
+
+The first time Windows runs the setup program it may say "Windows protected your PC". Click **More info**, then **Run anyway**.
+
 ### Backup folders
 
 Every time you close the app, a backup is saved to `BackOfficeBackups` in your home folder (the second store saves to its own folder inside it). Daily, weekly and monthly copies are kept and older ones are removed automatically.

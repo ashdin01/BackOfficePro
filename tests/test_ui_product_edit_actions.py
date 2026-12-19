@@ -357,6 +357,28 @@ class TestOnOrderAndLabels:
         view._view_transaction_popup(view, "RCPT-1")
         assert opened == [view.barcode, "RCPT-1"]
 
+    @staticmethod
+    def _merge_button(widget):
+        from PyQt6.QtWidgets import QPushButton
+        return [b for b in widget.findChildren(QPushButton) if b.text().startswith("Merge into")]
+
+    @pytest.mark.parametrize("role, shown", [("ADMIN", True), ("MANAGER", False), ("STAFF", False), (None, False)])
+    def test_only_an_admin_sees_merge(self, qtbot, test_db, product_barcode, boxes, log_in, role, shown):
+        if role:
+            log_in(role)
+        widget = _open(qtbot, product_barcode)
+        assert bool(self._merge_button(widget)) is shown
+
+    def test_a_read_only_admin_does_not_see_merge(self, qtbot, test_db, product_barcode, boxes, log_in):
+        log_in("ADMIN")
+        assert not self._merge_button(_open(qtbot, product_barcode, read_only=True))
+
+    def test_a_user_who_has_been_removed_is_not_an_admin(self, qtbot, test_db, product_barcode, boxes, log_in, db_conn):
+        name = log_in("ADMIN")
+        db_conn.execute("UPDATE users SET active=0 WHERE username=?", (name,))
+        db_conn.commit()
+        assert not self._merge_button(_open(qtbot, product_barcode))
+
     def test_merge_closes_the_page(self, view, monkeypatch, boxes):
         import views.products.product_merge_dialog as merge
         class FakeDialog:

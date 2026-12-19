@@ -21,6 +21,18 @@ def user_can_access_screen(role: str, screen_index: int) -> bool:
     return screen_index in _STAFF_ALLOWED
 
 
+def current_user_is_admin() -> bool:
+    """True when the person logged in now is an active ADMIN. Anything unknown
+    (nobody logged in, user removed) counts as not an admin."""
+    from database.audit_context import get_user
+    import models.user as user_model
+    username = get_user()
+    if not username:
+        return False
+    user = user_model.get_by_username(username)
+    return bool(user) and user.get("role") == "ADMIN"
+
+
 def staff_allowed_screens() -> frozenset[int]:
     """Return the frozenset of screen indices visible to STAFF users."""
     return _STAFF_ALLOWED

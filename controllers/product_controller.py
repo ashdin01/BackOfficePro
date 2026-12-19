@@ -624,9 +624,13 @@ def preview_merge(dup_barcode, keeper_barcode) -> dict:
 
 def merge_products(dup_barcode, keeper_barcode) -> None:
     """Merge a duplicate product into the keeper after a verified backup.
-    The keeper's price and description are kept. Raises ValueError if refused."""
+    The keeper's price and description are kept. Raises ValueError if refused,
+    PermissionError unless an admin is logged in."""
     from controllers import backup_controller
     from models import product_merge
+    from utils.role_access import current_user_is_admin
+    if not current_user_is_admin():
+        raise PermissionError("Only an admin can merge products.")
     product_merge.preview(dup_barcode, keeper_barcode)   # refuse before backing up
     backup_controller.pre_merge_backup()
     product_merge.merge(dup_barcode, keeper_barcode)

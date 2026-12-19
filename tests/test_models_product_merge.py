@@ -109,7 +109,8 @@ def test_resolve_by_plu_and_preview(test_db, db_conn, dept_id):
     assert p["dup_soh"] == 4 and p["keeper_soh"] == 6
 
 
-def test_controller_takes_backup_first(test_db, db_conn, dept_id, monkeypatch):
+def test_controller_takes_backup_first(test_db, db_conn, dept_id, monkeypatch, log_in):
+    log_in("ADMIN")
     import controllers.product_controller as pc
     from controllers import backup_controller as bc
     dup, keep = _ids(db_conn, dept_id)
@@ -118,3 +119,16 @@ def test_controller_takes_backup_first(test_db, db_conn, dept_id, monkeypatch):
     pc.merge_products(dup, keep)
     assert calls == ["backup"]
     assert db_conn.execute("SELECT 1 FROM products WHERE barcode=?", (dup,)).fetchone() is None
+
+
+@pytest.mark.parametrize("role", ["MANAGER", "STAFF", None])
+def test_only_an_admin_can_merge(test_db, db_conn, dept_id, monkeypatch, log_in, role):
+    import controllers.product_controller as pc
+    from controllers import backup_controller as bc
+    dup, keep = _ids(db_conn, dept_id)
+    monkeypatch.setattr(bc, "pre_merge_backup", lambda: pytest.fail("must not get as far as a backup"))
+    if role:
+        log_in(role)
+    with pytest.raises(PermissionError, match="admin"):
+        pc.merge_products(dup, keep)
+    assert db_conn.execute("SELECT 1 FROM products WHERE barcode=?", (dup,)).fetchone()

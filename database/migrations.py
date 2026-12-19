@@ -177,6 +177,15 @@ def apply_migrations():
         current = int(version_row['version']) if version_row else 1
         logging.info(f"Current schema version: {current}")
 
+        newest_known = max(_MIGRATIONS)
+        if current > newest_known:
+            raise RuntimeError(
+                f"This database was upgraded by a newer BackOfficePro (schema version "
+                f"{current}; this copy only knows up to {newest_known}). Opening it "
+                f"with an older version could damage it. Install the newer version, or "
+                f"restore a backup taken before the upgrade."
+            )
+
         if current < MIN_SUPPORTED_VERSION:
             raise RuntimeError(
                 f"Database schema version {current} is older than the minimum "

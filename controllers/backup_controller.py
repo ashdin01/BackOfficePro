@@ -24,7 +24,8 @@ _KEEP_MONTHLY = 12      # newest backup of each of the last 12 months
 
 # Safety copies taken before a restore or migration. Not part of the rolling
 # history above (get_last_backup_time ignores them); only the newest few are kept.
-_SAFETY_PREFIXES = ("supermarket_PRE_RESTORE_", "supermarket_PRE_MIGRATION_", "supermarket_PRE_MERGE_")
+_SAFETY_PREFIXES = ("supermarket_PRE_RESTORE_", "supermarket_PRE_MIGRATION_", "supermarket_PRE_MERGE_",
+                    "supermarket_PRE_UPDATE_", "supermarket_PRE_ROLLBACK_")
 _KEEP_SAFETY = 5
 # A backup older than this is flagged as stale in the sidebar and triggers a
 # scheduled backup while the app is open.

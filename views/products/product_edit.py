@@ -491,7 +491,8 @@ class ProductEdit(KeyboardMixin, QWidget):
         btn_print_edikio.clicked.connect(self._print_edikio_label)
         act_row.addWidget(btn_print_edikio)
 
-        if not self._read_only:
+        from utils.role_access import current_user_is_admin
+        if not self._read_only and current_user_is_admin():   # merging cannot be undone
             btn_merge = QPushButton("Merge into…")
             btn_merge.setFixedHeight(30)
             btn_merge.clicked.connect(self._merge_product)

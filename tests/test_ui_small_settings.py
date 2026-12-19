@@ -26,7 +26,7 @@ class TestSettingsHub:
         import views.settings.settings_hub as hub
         screen = _show(qtbot, hub.SettingsHub())
         cards = [b for b in screen.findChildren(QPushButton)]
-        assert len(cards) == len(hub._CARDS) == 10
+        assert len(cards) == len(hub._CARDS) == 11
 
     @pytest.mark.parametrize("key", [c[3] for c in __import__("views.settings.settings_hub",
                                                               fromlist=["_CARDS"])._CARDS])
@@ -56,7 +56,7 @@ class TestSettingsHub:
             "ApiAccessScreen": "settings_api", "TaxRatesScreen": "settings_tax",
             "DailyReportScreen": "settings_daily_report",
             "LabelPrintingScreen": "settings_labels", "ScaleLabelsScreen": "settings_scale_labels",
-            "MusicScreen": "settings_music"}[key]), key, Stub)
+            "MusicScreen": "settings_music", "UpdatesScreen": "settings_updates"}[key]), key, Stub)
         hub._open_settings_screen(key, wins)
         assert len(wins) == 1 and isinstance(wins[0], Stub)
         assert hasattr(looked_up["module"], key)

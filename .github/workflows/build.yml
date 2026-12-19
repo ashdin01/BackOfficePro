@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - 'v*'
+  # Lets the Windows build be tried from a branch without publishing a release.
+  workflow_dispatch:
 
 jobs:
   test:
@@ -71,6 +73,22 @@ jobs:
       - name: Verify scheduled tasks follow the app to a new folder
         run: python ci/verify_scheduled_tasks.py
 
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /Qp `
+            /DAppVersion=${{ steps.version.outputs.app_version }} installer\BackOfficePro.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+          $name = "BackOfficePro-Setup-${{ steps.version.outputs.app_version }}.exe"
+          $hash = (Get-FileHash "dist\$name" -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$PWD\dist\$name.sha256", "$hash  $name`n")
+
+      - name: Verify the installer installs, upgrades, reopens the app and uninstalls
+        run: python ci/verify_installer.py dist/BackOfficePro-Setup-${{ steps.version.outputs.app_version }}.exe
+
       - name: Zip release folder
         shell: pwsh
         run: |
@@ -78,24 +96,33 @@ jobs:
             -DestinationPath dist\BackOfficePro-${{ steps.version.outputs.app_version }}-windows.zip
 
       - name: Upload to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           name: BackOfficePro v${{ steps.version.outputs.app_version }}
-          files: dist/BackOfficePro-${{ steps.version.outputs.app_version }}-windows.zip
+          files: |
+            dist/BackOfficePro-Setup-${{ steps.version.outputs.app_version }}.exe
+            dist/BackOfficePro-Setup-${{ steps.version.outputs.app_version }}.exe.sha256
+            dist/BackOfficePro-${{ steps.version.outputs.app_version }}-windows.zip
           body: |
             ## BackOfficePro v${{ steps.version.outputs.app_version }}
 
             ### Installation
-            1. Download and unzip `BackOfficePro-${{ steps.version.outputs.app_version }}-windows.zip`
-            2. Run `BackOfficePro.exe` — a fresh database is created automatically on first launch
-            3. No Python or installation required
+            1. Download and run `BackOfficePro-Setup-${{ steps.version.outputs.app_version }}.exe`
+               (Windows may show "Windows protected your PC": click More info, then Run anyway)
+            2. Open BackOfficePro from the desktop icon
+
+            After this, new versions install from inside BackOfficePro:
+            Settings → Updates. The `.sha256` file is used by the app to check the download.
+            The zip is the same program without the installer, for emergencies.
 
             ### Requirements
             - Windows 10 or later (64-bit)
             - No additional software needed
 
             ### Data location
-            Your database and product images are stored in the `data\` folder
-            next to `BackOfficePro.exe`. Back this folder up regularly.
+            Your database and product images are stored in
+            `%LOCALAPPDATA%\BackOfficePro\data`, separate from the program, so installing,
+            updating and uninstalling never touch them. The Backup screen keeps copies.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
