@@ -450,6 +450,12 @@ BackOfficePro can send purchase orders and backup files by email via Microsoft 3
 
 Contact your IT administrator or Microsoft 365 admin to obtain these values.
 
+### ATRIA Login
+
+**Settings → ATRIA Login** holds the username and password BackOfficePro uses to fetch your daily sales from ATRIA. They are stored in Windows Credential Manager, not in your database, so they are **not in your backups** and a replacement computer needs them entered again. Keep a copy somewhere safe.
+
+Type the username and password and click **Save**. Click **Test Login** to try them against ATRIA for real before relying on them. To change only the username, leave the password blank and the saved one is kept. If Windows can't store the login, nothing is saved and the screen says so.
+
 ### Updates
 
 BackOfficePro installs from a normal setup program (`BackOfficePro-Setup-x.y.z.exe`, from the GitHub releases page). It installs just for you, with no administrator password, and your data is kept somewhere else, so installing, updating or uninstalling never touches it.

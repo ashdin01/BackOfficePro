@@ -19,6 +19,7 @@ _CARDS = [
     ("🧮", "Tax Rates",       "Default store-wide GST rate",                               "TaxRatesScreen"),
     ("🏷️", "Label Printing",  "Shelf label page size for printing product labels",         "LabelPrintingScreen"),
     ("⚖️", "Scale Labels",    "Read PLU + weight/price from weigh-and-label barcodes",     "ScaleLabelsScreen"),
+    ("🔑", "ATRIA Login",    "Username and password used to import your daily sales",     "AtriaScreen"),
     ("⬆️", "Updates",        "Install a new version of BackOfficePro, or go back to the last one", "UpdatesScreen"),
     ("🎵", "Music",           "Time-of-day music slots and audio output for the shop",    "MusicScreen"),
 ]
@@ -86,6 +87,7 @@ def _open_settings_screen(key: str, wins: list):
         "ScaleLabelsScreen":    ("views.settings.settings_scale_labels",    "ScaleLabelsScreen"),
         "MusicScreen":          ("views.settings.settings_music",           "MusicScreen"),
         "UpdatesScreen":        ("views.settings.settings_updates",         "UpdatesScreen"),
+        "AtriaScreen":          ("views.settings.settings_atria",           "AtriaScreen"),
     }
 
     mod_path, cls_name = _FACTORIES[key]

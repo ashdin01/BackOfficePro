@@ -25,7 +25,7 @@ class UpdateBanner(QPushButton):
         self.setFixedHeight(34)
         self.setStyleSheet(
             f"QPushButton{{background:{styles.CLR_ACCENT};border:none;border-radius:4px;"
-            "color:white;font-weight:bold;font-size:11px;}}"
+            "color:white;font-weight:bold;font-size:11px;}"
             f"QPushButton:hover{{background:{styles.CLR_ACCENT_HOVER};}}")
         self.hide()
         self._checking = False
