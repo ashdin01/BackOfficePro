@@ -269,4 +269,7 @@ def run_scheduled() -> str:
         sync_missing_hourly_days(days=7)
     except Exception:
         logging.exception("Daily report: ATRIA catch-up failed")
+    # Also catches what the separate 6am task imported.
+    from controllers.backup_controller import backup_after_import
+    backup_after_import()
     return send_if_due(report_problems=True)

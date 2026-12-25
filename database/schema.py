@@ -710,6 +710,19 @@ CREATE TABLE IF NOT EXISTS atria_hourly_import_log (
     error_message TEXT
 );
 
+-- Weather forecast as issued on each day, kept so it can later be compared with
+-- what sold (and with what the weather turned out to be).
+CREATE TABLE IF NOT EXISTS weather_forecasts (
+    issued_date   TEXT NOT NULL,
+    forecast_date TEXT NOT NULL,
+    temp_max      REAL,
+    temp_min      REAL,
+    rain_mm       REAL,
+    symbol        TEXT,
+    fetched_at    TEXT NOT NULL,
+    PRIMARY KEY (issued_date, forecast_date)
+);
+
 -- Kit / hamper recipes (parent = the finished hamper product) and the log of
 -- assembly runs. A build consumes components and produces parent stock in one
 -- transaction; sales then only ever touch the parent's own stock_on_hand.

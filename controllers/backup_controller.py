@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import sqlite3
+import threading
 from datetime import datetime, timedelta
 from urllib.parse import quote
 
@@ -246,6 +247,61 @@ def _backup_to_folder(folder, kind, not_found_hint) -> tuple[bool, str]:
         except Exception:
             logging.exception("Could not record the %s backup result", kind)
     return ok, msg
+
+
+def _newest_import() -> datetime | None:
+    """When sales were last imported, daily or hourly (local time)."""
+    with _db_conn.db_conn() as conn:
+        tables = {r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        stamps = [conn.execute(f"SELECT MAX(imported_at) FROM {t}").fetchone()[0]
+                  for t in ("sales_daily", "sales_hourly") if t in tables]
+    stamps = [s for s in stamps if s]
+    return datetime.fromisoformat(max(stamps)) if stamps else None
+
+
+def _newest_backup_in(folder) -> datetime | None:
+    store_folder = os.path.join(folder, _store_subdir(_db_path()))
+    if not os.path.isdir(store_folder):
+        return None
+    stamps = [m.group(1) for m in map(_BACKUP_RE.match, os.listdir(store_folder)) if m]
+    return datetime.strptime(max(stamps), _STAMP_FMT) if stamps else None
+
+
+def backup_after_import(background: bool = False) -> None:
+    """Back up to the USB / external drive if sales have been imported since its
+    newest backup. Call after any import; it does nothing when there is no drive
+    folder set or the drive is already up to date, and never raises. An
+    unplugged drive is recorded for the health check and retried next call.
+
+    background=True copies on a separate thread so a slow drive doesn't freeze
+    the window. Scripts must leave it False, or may exit before it finishes.
+    """
+    try:
+        folder = get_backup_local_path()
+        if not folder:
+            return
+        imported = _newest_import()
+        if imported is None:
+            return
+        backed_up = _newest_backup_in(folder)
+        if backed_up is not None and imported < backed_up:
+            return
+        if background:
+            threading.Thread(target=_backup_to_drive, name="import-backup").start()
+        else:
+            _backup_to_drive()
+    except Exception:
+        logging.exception("Backup after import failed")
+
+
+def _backup_to_drive() -> None:
+    try:
+        ok, msg = backup_to_local_path()
+        log = logging.info if ok else logging.warning
+        log("Backup after import %s: %s", "written" if ok else "failed", msg.replace("\n", " "))
+    except Exception:
+        logging.exception("Backup after import failed")
 
 
 def _copy_to_folder(folder, not_found_hint) -> tuple[bool, str]:

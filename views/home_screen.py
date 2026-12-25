@@ -9,6 +9,8 @@ import config.styles as styles
 import controllers.dashboard_controller as dash_ctrl
 import controllers.tasks_controller as tasks_ctrl
 import scripts.import_sales as import_sales
+from controllers.backup_controller import backup_after_import
+from utils.open_file import open_with_default_app
 import os
 import sys
 import logging
@@ -43,6 +45,19 @@ def _stat(label, value, color=None, sub=None):
     return frame, val_lbl, lbl_lbl
 
 
+def _panel(name, colour):
+    """A half-width box styled like the System health and Weather panels."""
+    frame = QFrame()
+    frame.setObjectName(name)
+    frame.setStyleSheet(
+        f"QFrame#{name} {{ background: {styles.CLR_BG_PANEL}; border-radius: 8px; "
+        f"border-left: 4px solid {colour}; }}")
+    column = QVBoxLayout(frame)
+    column.setContentsMargins(14, 10, 14, 10)
+    column.setSpacing(8)
+    return frame, column
+
+
 def _run_import(parent, paths):
     """
     Shared import logic — used by both HomeScreen and SalesReportView.
@@ -65,6 +80,7 @@ def _run_import(parent, paths):
                 total_unmatched += unmatched
             except Exception as e:
                 errors.append(f"{os.path.basename(path)}: {e}")
+        backup_after_import(background=True)
         if errors:
             return False, "Some files had errors:\n" + "\n".join(errors)
         message = f"Imported {len(paths)} file(s) successfully."
@@ -147,14 +163,101 @@ class HomeScreen(QWidget):
         root.addLayout(cards)
 
         from views.widgets.health_panel import HealthPanel
+        from views.widgets.weather_panel import WeatherPanel
+        status_row = QHBoxLayout()
+        status_row.setSpacing(16)
         self._health = HealthPanel()
-        root.addWidget(self._health)
+        status_row.addWidget(self._health, 1)
+        self._weather = WeatherPanel()
+        status_row.addWidget(self._weather, 1)
+        root.addLayout(status_row)
 
-        # ── Import Sales section ──────────────────────────────────────
-        sep_imp = QFrame(); sep_imp.setFrameShape(QFrame.Shape.HLine)
-        sep_imp.setStyleSheet(f"color: {styles.CLR_BORDER};")
-        root.addWidget(sep_imp)
+        # ── Upcoming Tasks section ──────────────────────────────────────
+        sep_ord = QFrame(); sep_ord.setFrameShape(QFrame.Shape.HLine)
+        sep_ord.setStyleSheet(f"color: {styles.CLR_BORDER};")
+        root.addWidget(sep_ord)
 
+        self._upcoming_hdr = QLabel("Upcoming Tasks")
+        self._upcoming_hdr.setStyleSheet(
+            f"font-size: 12px; color: {styles.CLR_EXTRA_DIM}; letter-spacing: 1px; background: transparent;")
+        upcoming_head = QHBoxLayout()
+        upcoming_head.addWidget(self._upcoming_hdr)
+        upcoming_head.addStretch()
+        self._use_by_tasks: list = []
+        self._print_use_by_btn = QPushButton("🖨  Print use-by list")
+        self._print_use_by_btn.setFixedHeight(30)
+        self._print_use_by_btn.setEnabled(False)
+        self._print_use_by_btn.setStyleSheet(
+            f"QPushButton{{background:{styles.CLR_ACCENT};color:white;border:none;"
+            "border-radius:4px;padding:0 14px;font-weight:bold;font-size:12px;}"
+            f"QPushButton:hover{{background:{styles.CLR_ACCENT_HOVER};}}"
+            f"QPushButton:disabled{{background:{styles.CLR_BG_PANEL};color:{styles.CLR_EXTRA_DIM};}}")
+        self._print_use_by_btn.clicked.connect(self._print_use_by)
+        upcoming_head.addWidget(self._print_use_by_btn)
+        root.addLayout(upcoming_head)
+
+        # Cards go inside a scroll area so many items don't squash the layout
+        self._upcoming_inner = QWidget()
+        self._upcoming_inner.setStyleSheet(f"background: {styles.CLR_BG};")
+        self._upcoming_container = QVBoxLayout(self._upcoming_inner)
+        self._upcoming_container.setSpacing(6)
+        self._upcoming_container.setContentsMargins(0, 2, 0, 2)
+
+        self._upcoming_scroll = QScrollArea()
+        self._upcoming_scroll.setWidget(self._upcoming_inner)
+        self._upcoming_scroll.setWidgetResizable(True)
+        self._upcoming_scroll.setMaximumHeight(210)
+        self._upcoming_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._upcoming_scroll.setStyleSheet(
+            f"QScrollArea{{border:none;background:{styles.CLR_BG};}}"
+            f"QScrollBar:vertical{{background:{styles.CLR_BG_PANEL};width:8px;border-radius:4px;margin:0;}}"
+            f"QScrollBar::handle:vertical{{background:{styles.CLR_BORDER};border-radius:4px;min-height:20px;}}"
+            "QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0;}")
+        root.addWidget(self._upcoming_scroll)
+
+        root.addStretch()           # keeps the two sections below at the bottom
+
+        # ── Quick navigation and Import Sales, side by side ────────────
+        bottom_row = QHBoxLayout()
+        bottom_row.setSpacing(16)
+
+        nav_panel, nav_col = _panel("navPanel", styles.CLR_ACCENT)
+        nav_lbl = QLabel("Quick Navigation")
+        nav_lbl.setStyleSheet(
+            f"font-size: 12px; color: {styles.CLR_EXTRA_DIM}; letter-spacing: 1px; background: transparent;")
+        nav_col.addWidget(nav_lbl)
+
+        nav_row = QHBoxLayout(); nav_row.setSpacing(8)
+        nav_items = [
+            ("Products  [P]",        1, styles.CLR_ACCENT),
+            ("Suppliers  [S]",       2, "#37474f"),
+            ("Purchase Orders  [O]", 4, styles.CLR_SUCCESS_DARK),
+            ("Reports  [R]",         5, styles.CLR_PURPLE_DARK),
+        ]
+        for label, idx, color in nav_items:
+            btn = QPushButton(label)
+            btn.setFixedHeight(40)
+            btn.setStyleSheet(f"""
+                QPushButton {{
+                    background: {color};
+                    color: white;
+                    border: none;
+                    border-radius: 6px;
+                    font-size: 13px;
+                    font-weight: bold;
+                    padding: 0 10px;
+                }}
+                QPushButton:hover {{ opacity: 0.85; background: {color}dd; }}
+            """)
+            if self._on_navigate:
+                btn.clicked.connect(lambda _, i=idx: self._on_navigate(i))
+            nav_row.addWidget(btn)
+        nav_row.addStretch()
+        nav_col.addLayout(nav_row)
+        bottom_row.addWidget(nav_panel, 1)
+
+        import_panel, import_box = _panel("importPanel", styles.CLR_SUCCESS_DARK)
         import_row = QHBoxLayout()
         import_row.setSpacing(12)
 
@@ -201,76 +304,9 @@ class HomeScreen(QWidget):
         self._import_btn.clicked.connect(self._import_sales)
         import_row.addWidget(self._import_btn)
         import_row.addStretch()
-        root.addLayout(import_row)
-
-        # ── Upcoming Tasks section ──────────────────────────────────────
-        sep_ord = QFrame(); sep_ord.setFrameShape(QFrame.Shape.HLine)
-        sep_ord.setStyleSheet(f"color: {styles.CLR_BORDER};")
-        root.addWidget(sep_ord)
-
-        self._upcoming_hdr = QLabel("Upcoming Tasks")
-        self._upcoming_hdr.setStyleSheet(
-            f"font-size: 12px; color: {styles.CLR_EXTRA_DIM}; letter-spacing: 1px; background: transparent;")
-        root.addWidget(self._upcoming_hdr)
-
-        # Cards go inside a scroll area so many items don't squash the layout
-        self._upcoming_inner = QWidget()
-        self._upcoming_inner.setStyleSheet(f"background: {styles.CLR_BG};")
-        self._upcoming_container = QVBoxLayout(self._upcoming_inner)
-        self._upcoming_container.setSpacing(6)
-        self._upcoming_container.setContentsMargins(0, 2, 0, 2)
-
-        self._upcoming_scroll = QScrollArea()
-        self._upcoming_scroll.setWidget(self._upcoming_inner)
-        self._upcoming_scroll.setWidgetResizable(True)
-        self._upcoming_scroll.setMaximumHeight(210)
-        self._upcoming_scroll.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._upcoming_scroll.setStyleSheet(
-            f"QScrollArea{{border:none;background:{styles.CLR_BG};}}"
-            f"QScrollBar:vertical{{background:{styles.CLR_BG_PANEL};width:8px;border-radius:4px;margin:0;}}"
-            f"QScrollBar::handle:vertical{{background:{styles.CLR_BORDER};border-radius:4px;min-height:20px;}}"
-            "QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0;}")
-        root.addWidget(self._upcoming_scroll)
-
-        # ── Quick nav buttons ─────────────────────────────────────────
-        sep2 = QFrame(); sep2.setFrameShape(QFrame.Shape.HLine)
-        sep2.setStyleSheet(f"color: {styles.CLR_BORDER};")
-        root.addWidget(sep2)
-
-        nav_lbl = QLabel("Quick Navigation")
-        nav_lbl.setStyleSheet(
-            f"font-size: 12px; color: {styles.CLR_EXTRA_DIM}; letter-spacing: 1px; background: transparent;")
-        root.addWidget(nav_lbl)
-
-        nav_row = QHBoxLayout(); nav_row.setSpacing(12)
-        nav_items = [
-            ("Products  [P]",        1, styles.CLR_ACCENT),
-            ("Suppliers  [S]",       2, "#37474f"),
-            ("Purchase Orders  [O]", 4, styles.CLR_SUCCESS_DARK),
-            ("Reports  [R]",         5, styles.CLR_PURPLE_DARK),
-        ]
-        for label, idx, color in nav_items:
-            btn = QPushButton(label)
-            btn.setFixedHeight(40)
-            btn.setStyleSheet(f"""
-                QPushButton {{
-                    background: {color};
-                    color: white;
-                    border: none;
-                    border-radius: 6px;
-                    font-size: 13px;
-                    font-weight: bold;
-                    padding: 0 16px;
-                }}
-                QPushButton:hover {{ opacity: 0.85; background: {color}dd; }}
-            """)
-            if self._on_navigate:
-                btn.clicked.connect(lambda _, i=idx: self._on_navigate(i))
-            nav_row.addWidget(btn)
-        nav_row.addStretch()
-        root.addLayout(nav_row)
-        root.addStretch()
+        import_box.addLayout(import_row)
+        bottom_row.addWidget(import_panel, 1)
+        root.addLayout(bottom_row)
 
         # Clock update every second
         self._clock_timer = QTimer(self)
@@ -355,6 +391,10 @@ class HomeScreen(QWidget):
             logging.exception("HomeScreen: failed to load upcoming tasks")
             return
 
+        # The printout is exactly what is listed here.
+        self._use_by_tasks = [t for t in tasks if t["kind"] == "batch_expiry"]
+        self._print_use_by_btn.setEnabled(bool(self._use_by_tasks))
+
         if not tasks:
             none_lbl = QLabel("Nothing upcoming")
             none_lbl.setStyleSheet(f"font-size: 12px; color: {styles.CLR_MUTED}; background: transparent;")
@@ -409,6 +449,14 @@ class HomeScreen(QWidget):
             self._upcoming_container.addWidget(frame)
 
         self._upcoming_container.addStretch()
+
+    def _print_use_by(self):
+        try:
+            path = tasks_ctrl.write_use_by_pdf(self._use_by_tasks)
+            open_with_default_app(path)
+        except Exception as e:
+            logging.exception("HomeScreen: could not print the use-by list")
+            QMessageBox.warning(self, "Print use-by list", str(e))
 
     def _new_po_for(self, supplier_id):
         from views.purchase_orders.po_create import POCreate
@@ -471,5 +519,6 @@ class HomeScreen(QWidget):
             logging.warning("HomeScreen refresh error: %s", e, exc_info=True)
 
         self._health.refresh()
+        self._weather.refresh()
         self._update_import_status()
         self._refresh_upcoming_tasks()

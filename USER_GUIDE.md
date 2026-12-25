@@ -96,9 +96,15 @@ The daily sales email also carries a short line at the top: "everything is worki
 
 Cards refresh automatically every 60 seconds.
 
+### Weather
+
+The next nine days' forecast sits beside **System health**. Switch it on under **Settings > Weather** with the shop's latitude and longitude and a contact (MET Norway, the free source, requires one with each request). Each day's forecast is saved in the database.
+
 ### Import Sales
 
-The **Import Sales** button lets you load daily PLU sales files (CSV or PDF) exported from your POS system.
+The **Upcoming Tasks** list has a **Print use-by list** button: a PDF of the use-by items listed there, saved to Downloads and opened ready to print.
+
+The **Import Sales** button, at the bottom of the Home screen, lets you load daily PLU sales files (CSV or PDF) exported from your POS system.
 
 - Click **⬆ Import Sales** and select one or more files.
 - A flashing amber asterisk (✱) appears next to the label when today's sales have not yet been imported.
@@ -476,6 +482,8 @@ You can add two more copies in **Settings → Backup**, set separately for each 
 - **Offsite folder** — a folder inside OneDrive. OneDrive uploads it by itself, which protects against theft or fire. Don't share this folder.
 
 Both include product images.
+
+The USB copy is also written after each sales import, automatic or manual, so the drive holds yesterday's sales without the app having to be closed. The drive must be plugged in. If it isn't, the copy is made the next time an import check runs with it in (when the app opens, or the 6:30am task).
 
 To restore, click **Restore Backup** and pick a `supermarket_….db` file from any of these folders. Product images missing from the computer are put back from the `images` folder beside it. A backup from the other store is refused.
 

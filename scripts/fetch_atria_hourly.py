@@ -408,6 +408,8 @@ def main(argv=None) -> int:
             return 0
         try:
             _fetch_and_import(yesterday, lambda: fetch_day(_new_session(), yesterday))
+            from controllers.backup_controller import backup_after_import
+            backup_after_import()
             return 0
         except Exception:
             logging.exception("Hourly import failed")

@@ -288,6 +288,8 @@ def _start_atria_sync():
                 sync_missing_hourly_days(days=7)
             except Exception:
                 logging.exception("Atria hourly sync crashed")
+            from controllers.backup_controller import backup_after_import
+            backup_after_import()
             # If the scheduled 6:30 run did not send yesterday's report, send it now.
             from controllers.daily_report_controller import send_if_due
             send_if_due()

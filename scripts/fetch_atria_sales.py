@@ -425,6 +425,8 @@ def main() -> int:
         login(session, username, password)
         row_count, unmatched = _fetch_and_import_one_day(session, yesterday)
         _record_import_result(yesterday.isoformat(), row_count, "OK", unmatched_count=unmatched)
+        from controllers.backup_controller import backup_after_import
+        backup_after_import()
         return 0
 
     except Exception as exc:

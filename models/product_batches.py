@@ -40,7 +40,7 @@ def get_expiring_batches(days: int = None) -> list[dict]:
     with db_conn() as conn:
         rows = conn.execute("""
             SELECT b.id, b.barcode, b.received_date, b.use_by_date, b.qty_received,
-                   p.description
+                   p.description, p.plu
             FROM product_batches b
             JOIN products p ON p.barcode = b.barcode
             WHERE b.resolved = 0

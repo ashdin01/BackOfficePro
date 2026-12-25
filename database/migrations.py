@@ -848,6 +848,24 @@ def migrate_v76(conn):
     conn.commit()
 
 
+def migrate_v92(conn):
+    """weather_forecasts: the forecast as issued each day. One row per
+    (day issued, day forecast), so earlier days' forecasts are kept."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS weather_forecasts (
+            issued_date   TEXT NOT NULL,
+            forecast_date TEXT NOT NULL,
+            temp_max      REAL,
+            temp_min      REAL,
+            rain_mm       REAL,
+            symbol        TEXT,
+            fetched_at    TEXT NOT NULL,
+            PRIMARY KEY (issued_date, forecast_date)
+        )
+    """)
+    conn.commit()
+
+
 # ── Migration registry ────────────────────────────────────────────────────────
 # Maps version number → (function, description).
 # Entries are applied in sorted version order by apply_migrations().
@@ -1067,4 +1085,5 @@ _MIGRATIONS: dict[int, tuple] = {
     89: (migrate_v89, "received POs stay active until closed (archived ones become CLOSED); backfill purchase_orders.received_at"),
     90: (migrate_v90, "packaging_cost and cost_note on product_selling_units"),
     91: (migrate_v91, "pos_open_refunds table for POS refunds without a receipt"),
+    92: (migrate_v92, "weather_forecasts table"),
 }
