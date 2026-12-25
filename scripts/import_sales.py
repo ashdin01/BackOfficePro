@@ -63,6 +63,7 @@ def _parse_date_dmy(text):
 # and day totals on every row. The actual PLU data lives in columns 19–29.
 # Row 1 is a header of internal widget names (textBox2, textBox5, …) — skipped.
 
+_COL_REPORT_TOTAL  = 12  # day's total sales, repeated on every row
 _COL_PLU           = 19
 _COL_PLU_NAME      = 20
 _COL_WEIGHT        = 21
@@ -76,9 +77,15 @@ _COL_ROUNDING      = 28
 _COL_DATE          = 29
 
 
+def _num(text):
+    """ATRIA writes 1000+ with a thousands comma ("1,311.99"); blank means 0."""
+    return float(text.replace(',', '').replace('%', '').strip() or 0)
+
+
 def parse_csv(path):
     rows = []
     sale_date = None
+    report_total = None
 
     with open(path, newline='', encoding='utf-8-sig') as f:
         reader = csv.reader(f)
@@ -103,22 +110,35 @@ def parse_csv(path):
                 sale_date = row_date
                 print(f"  Sale date: {sale_date}")
 
+            if report_total is None:
+                try:
+                    report_total = _num(line[_COL_REPORT_TOTAL])
+                except ValueError:
+                    pass
+
             try:
                 rows.append({
                     'sale_date':     row_date,
                     'plu':           plu,
                     'plu_name':      ' '.join(line[_COL_PLU_NAME].split()),
                     'sub_group':     line[_COL_SUB_GROUP].strip(),
-                    'weight_kg':     float(line[_COL_WEIGHT]        or 0),
-                    'quantity':      float(line[_COL_QUANTITY]       or 0),
-                    'nominal_price': float(line[_COL_NOMINAL]        or 0),
-                    'discount':      float(line[_COL_DISC]           or 0),
-                    'rounding':      float(line[_COL_ROUNDING]       or 0),
-                    'sales_dollars': float(line[_COL_SALES_DOLLARS]  or 0),
-                    'sales_pct':     float(line[_COL_SALES_PCT].replace('%', '') or 0),
+                    'weight_kg':     _num(line[_COL_WEIGHT]),
+                    'quantity':      _num(line[_COL_QUANTITY]),
+                    'nominal_price': _num(line[_COL_NOMINAL]),
+                    'discount':      _num(line[_COL_DISC]),
+                    'rounding':      _num(line[_COL_ROUNDING]),
+                    'sales_dollars': _num(line[_COL_SALES_DOLLARS]),
+                    'sales_pct':     _num(line[_COL_SALES_PCT]),
                 })
-            except (ValueError, IndexError):
+            except (ValueError, IndexError) as exc:
+                print(f"  WARNING: PLU {plu} on {row_date} NOT imported, unreadable value: {exc}")
                 continue
+
+    if report_total is not None:
+        parsed_total = sum(r['sales_dollars'] for r in rows)
+        if abs(parsed_total - report_total) > 0.05:
+            print(f"  WARNING: parsed sales ${parsed_total:,.2f} do not match "
+                  f"the report total ${report_total:,.2f}")
 
     print(f"  Preview (first 5 rows):")
     for r in rows[:5]:
