@@ -5,10 +5,15 @@ Every test that touches the database receives a fresh, isolated SQLite DB
 (via the test_db fixture).  The real DATABASE_PATH is patched so no test
 ever reads or writes the production database.
 """
+import os
 import sqlite3
 import sys
 import pytest
 from database.schema import SCHEMA
+
+# Run Qt offscreen, as CI does: on a real desktop the window manager can withhold
+# keyboard focus and fail tests. Set QT_QPA_PLATFORM to watch the windows.
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
 @pytest.hookimpl(wrapper=True)

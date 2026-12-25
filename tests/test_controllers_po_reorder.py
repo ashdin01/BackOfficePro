@@ -791,3 +791,42 @@ class TestMilkForecastPath:
 
         assert len(recs) == 1
         assert recs[0]['avg_daily'] == 1.0
+
+
+# ── Negative SOH counts as zero; reload leaves milk to the forecast ───────────
+
+class TestNegativeSohOrdering:
+    def test_auto_populate_treats_negative_soh_as_zero(self, test_db, db_conn, dept_id, supplier_id):
+        bc = _insert_product(db_conn, dept_id, supplier_id, '9300011140001', 'Negative',
+                             reorder_point=4, reorder_max=8, pack_qty=8)
+        _set_soh(db_conn, bc, -1)
+        po_id = create_po(supplier_id)
+        auto_populate_po_lines(po_id, supplier_id)
+        assert [l['ordered_qty'] for l in get_po_lines(po_id)] == [1]
+        soh = db_conn.execute("SELECT quantity FROM stock_on_hand WHERE barcode=?", (bc,)).fetchone()
+        assert soh['quantity'] == -1
+
+    def test_add_line_suggestion_treats_negative_soh_as_zero(self, test_db, db_conn, dept_id, supplier_id):
+        bc = _insert_product(db_conn, dept_id, supplier_id, '9300011140002', 'Negative Lookup',
+                             reorder_point=4, reorder_max=8, pack_qty=8)
+        _link_supplier(db_conn, bc, supplier_id)
+        db_conn.execute("UPDATE product_suppliers SET pack_qty=8 WHERE barcode=?", (bc,))
+        _set_soh(db_conn, bc, -1)
+        info = lookup_product_for_po(bc, create_po(supplier_id), supplier_id, unit_mode=False)
+        assert info['on_hand'] == -1
+        assert info['suggested_qty'] == 1
+
+
+class TestReloadMilk:
+    def test_reload_uses_forecast_not_min_max(self, test_db, db_conn, supplier_id):
+        db_conn.execute("UPDATE suppliers SET delivery_days='MON,THU' WHERE id=?", (supplier_id,))
+        bc = _setup_dairy_milk_product(db_conn, supplier_id)
+        db_conn.execute("UPDATE products SET reorder_point=60, reorder_max=200 WHERE barcode=?", (bc,))
+        db_conn.commit()
+        po_id = create_po(supplier_id)
+        expected = get_milk_order_recommendations(supplier_id)[0]['cartons']
+        assert expected == 5   # min/max would have ordered 16
+        assert reload_reorder_recommendations(po_id, supplier_id) == 1
+        lines = get_po_lines(po_id)
+        assert [l['ordered_qty'] for l in lines] == [expected]
+        assert 'Milk forecast' in lines[0]['notes']

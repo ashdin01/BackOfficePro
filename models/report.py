@@ -108,12 +108,12 @@ def get_reorder_items(dept_id=None, supplier_id=None):
                p.unit, p.cost_price,
                CASE
                    WHEN COALESCE(p.reorder_max, 0) > 0
-                   THEN MAX(1, COALESCE(p.reorder_max, 0) - COALESCE(s.quantity, 0))
+                   THEN MAX(1, COALESCE(p.reorder_max, 0) - MAX(0, COALESCE(s.quantity, 0)))
                    ELSE 0
                END as suggested_qty,
                CASE
                    WHEN COALESCE(p.reorder_max, 0) > 0
-                   THEN MAX(1, COALESCE(p.reorder_max, 0) - COALESCE(s.quantity, 0)) * p.cost_price
+                   THEN MAX(1, COALESCE(p.reorder_max, 0) - MAX(0, COALESCE(s.quantity, 0))) * p.cost_price
                    ELSE 0
                END as order_cost
         FROM products p

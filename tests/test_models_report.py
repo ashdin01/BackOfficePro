@@ -543,3 +543,12 @@ class TestGetTopSellers:
 
     def test_empty_range_returns_empty_list(self, test_db):
         assert report_model.get_top_sellers('2000-01-01', '2000-01-02') == []
+
+
+def test_reorder_report_suggestion_treats_negative_soh_as_zero(stocked_product, db_conn):
+    db_conn.execute("UPDATE products SET reorder_point=4, reorder_max=8 WHERE barcode=?", (stocked_product,))
+    db_conn.execute("UPDATE stock_on_hand SET quantity=-1 WHERE barcode=?", (stocked_product,))
+    db_conn.commit()
+    row = next(r for r in report_model.get_reorder_items() if r['barcode'] == stocked_product)
+    assert row['on_hand'] == -1
+    assert row['suggested_qty'] == 8

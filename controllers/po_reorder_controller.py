@@ -19,7 +19,8 @@ CI_WRITEOFF_TYPE = 'CI - Consumed Instore (Staff feeding/meals)'
 def get_reorder_recommendations(supplier_id) -> list[dict]:
     """
     Products linked to supplier_id whose effective stock (SOH + on open POs)
-    has fallen below their reorder point (the minimum). Stock sitting exactly
+    has fallen below their reorder point (the minimum). Negative SOH counts as
+    zero here; the stored figure is not changed. Stock sitting exactly
     at the minimum is not yet a trigger — only once it drops below.
     Returns dicts with barcode, description, reorder_point, reorder_max,
     cost_price, on_hand, on_order, effective_stock, pack_qty, pack_unit, supplier_sku.
@@ -31,7 +32,7 @@ def get_reorder_recommendations(supplier_id) -> list[dict]:
     result = []
     for r in candidates:
         on_order_qty    = on_order.get(r['barcode'], 0.0)
-        effective_stock = float(r['on_hand']) + on_order_qty
+        effective_stock = max(0.0, float(r['on_hand'])) + on_order_qty
         if effective_stock < float(r['reorder_point']):
             d = dict(r)
             d['on_order']        = on_order_qty
@@ -218,6 +219,41 @@ def carton_note(pack_qty, pack_unit, barcode) -> str:
     return f"{pack_qty} × {pack_unit}  |  barcode: {barcode}"
 
 
+def _milk_barcodes(supplier_id) -> set:
+    """
+    Barcodes the milk forecast governs for this supplier, including any it
+    orders nothing for. Empty if the supplier has no delivery days.
+    """
+    if not supplier_model.get_delivery_days(supplier_id):
+        return set()
+    return {p['barcode'] for p in product_queries_model.get_milk_products(supplier_id)}
+
+
+def _add_milk_line(po_id, r):
+    """Add one milk forecast recommendation to the PO, with its working as a note."""
+    nd            = r['next_delivery']
+    fd            = r['following_delivery']
+    delivery_str  = f"{nd.strftime('%a')} {nd.day} {nd.strftime('%b')}"
+    following_str = f"{fd.strftime('%a')} {fd.day} {fd.strftime('%b')}"
+    on_order_str  = f"  |  On order: {int(r['on_order'])}" if r['on_order'] > 0 else ""
+    note = (
+        f"🥛 Milk forecast: avg {r['avg_daily']}/day × {r['cover_days']} days "
+        f"(delivery {delivery_str}, covering to {following_str} + {SAFETY_DAYS} day buffer)"
+        f"  |  SOH: {as_qty(r['on_hand'])}{on_order_str}"
+        f"  |  Projected at delivery: {r['projected_stock']}"
+        f"  |  {r['pack_qty']} × {r['pack_unit']}"
+    )
+    if r['floor_applied']:
+        note += f"  |  Min floor: topped up to min {int(r['reorder_min'])}"
+    if not r['has_sales_data']:
+        note += "  ⚠ no sales history"
+    lines_model.add(
+        po_id=po_id, barcode=r['barcode'], description=r['description'],
+        ordered_qty=r['cartons'], unit_cost=r['cost_price'],
+        notes=note, pack_qty=r['pack_qty'],
+    )
+
+
 def auto_populate_po_lines(po_id, supplier_id) -> str:
     """
     Populate a new PO with milk-forecast, reorder-point, and auto-reorder lines.
@@ -227,11 +263,9 @@ def auto_populate_po_lines(po_id, supplier_id) -> str:
 
     # Milk demand forecast
     milk_recs     = get_milk_order_recommendations(supplier_id)
-    milk_barcodes = set()
-    if supplier_model.get_delivery_days(supplier_id):
-        # Milk products are governed by the milk logic even when it orders
-        # nothing for them — keep them out of the standard reorder pass.
-        milk_barcodes = {p['barcode'] for p in product_queries_model.get_milk_products(supplier_id)}
+    # Milk products are governed by the milk logic even when it orders
+    # nothing for them — keep them out of the standard reorder pass.
+    milk_barcodes = _milk_barcodes(supplier_id)
     if milk_recs:
         first          = milk_recs[0]
         nd             = first['next_delivery']
@@ -239,23 +273,7 @@ def auto_populate_po_lines(po_id, supplier_id) -> str:
         fd             = first['following_delivery']
         following_str  = f"{fd.strftime('%a')} {fd.day} {fd.strftime('%b')}"
         for r in milk_recs:
-            on_order_str = f"  |  On order: {int(r['on_order'])}" if r['on_order'] > 0 else ""
-            note = (
-                f"🥛 Milk forecast: avg {r['avg_daily']}/day × {r['cover_days']} days "
-                f"(delivery {delivery_str}, covering to {following_str} + {SAFETY_DAYS} day buffer)"
-                f"  |  SOH: {as_qty(r['on_hand'])}{on_order_str}"
-                f"  |  Projected at delivery: {r['projected_stock']}"
-                f"  |  {r['pack_qty']} × {r['pack_unit']}"
-            )
-            if r['floor_applied']:
-                note += f"  |  Min floor: topped up to min {int(r['reorder_min'])}"
-            if not r['has_sales_data']:
-                note += "  ⚠ no sales history"
-            lines_model.add(
-                po_id=po_id, barcode=r['barcode'], description=r['description'],
-                ordered_qty=r['cartons'], unit_cost=r['cost_price'],
-                notes=note, pack_qty=r['pack_qty'],
-            )
+            _add_milk_line(po_id, r)
             milk_barcodes.add(r['barcode'])
         floor_n = sum(1 for r in milk_recs if r['floor_applied'])
         banner_parts.append(
@@ -302,17 +320,23 @@ def auto_populate_po_lines(po_id, supplier_id) -> str:
 
 def reload_reorder_recommendations(po_id, supplier_id) -> int | None:
     """
-    Add new reorder recommendations to an existing PO.
-    Returns None if no products are at reorder point, 0 if all are already on the PO,
+    Add new reorder recommendations to an existing PO. Milk products come from
+    the milk forecast, not min/max, as on the first fill.
+    Returns None if nothing needs ordering, 0 if all are already on the PO,
     or the positive count of lines added.
     """
-    recs = get_reorder_recommendations(supplier_id)
-    if not recs:
+    milk_recs     = get_milk_order_recommendations(supplier_id)
+    milk_barcodes = _milk_barcodes(supplier_id)
+    recs = [r for r in get_reorder_recommendations(supplier_id) if r['barcode'] not in milk_barcodes]
+    if not recs and not milk_recs:
         return None
     existing  = {l['barcode'] for l in lines_model.get_by_po(po_id)}
     new_recs  = [r for r in recs if r['barcode'] not in existing]
-    if not new_recs:
+    new_milk  = [r for r in milk_recs if r['barcode'] not in existing]
+    if not new_recs and not new_milk:
         return 0
+    for r in new_milk:
+        _add_milk_line(po_id, r)
     for r in new_recs:
         pack_qty  = pack_size(r['pack_qty'])
         pack_unit = r['pack_unit'] or 'EA'
@@ -322,7 +346,7 @@ def reload_reorder_recommendations(po_id, supplier_id) -> int | None:
             ordered_qty=cartons_needed(order_units, pack_qty), unit_cost=r['cost_price'],
             notes=carton_note(pack_qty, pack_unit, r['barcode']), pack_qty=pack_qty,
         )
-    return len(new_recs)
+    return len(new_recs) + len(new_milk)
 
 
 def lookup_product_for_po(barcode, po_id, supplier_id, unit_mode) -> dict | None:
@@ -377,7 +401,7 @@ def lookup_product_for_po(barcode, po_id, supplier_id, unit_mode) -> dict | None
     if unit_mode:
         suggested_qty = 1
     else:
-        order_units   = max(1, reorder_max - on_hand) if reorder_max > 0 else pack_qty
+        order_units   = max(1, reorder_max - max(0, on_hand)) if reorder_max > 0 else pack_qty
         suggested_qty = max(1, math.ceil(order_units / pack_qty))
 
     return {
