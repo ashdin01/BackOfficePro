@@ -214,26 +214,33 @@ def get_movement_history(barcode, move_type=None) -> list[dict]:
 
 
 def _price_change_rows(barcode) -> list[dict]:
-    """Sell-price changes from the audit log, shaped like zero-quantity
-    PRICE_CHANGE movement rows so they interleave with stock movements."""
+    """Sell- and cost-price changes made by hand, from the audit log, shaped like
+    zero-quantity PRICE_CHANGE movement rows so they interleave with stock
+    movements. A cost change that arrives with a purchase order is not here: it
+    is already a REVALUE movement."""
     import models.audit_log as audit_model
 
-    def _fmt(v):
+    def _money(v, places):
         try:
-            return f"${float(v):.2f}"
+            text = f"{float(v):.{places}f}"
         except (TypeError, ValueError):
             return "—"
+        if places > 2:                      # costs are kept to 4 places; show only what matters
+            text = text.rstrip("0")
+            text += "0" * (2 - len(text.split(".")[1]))
+        return f"${text}"
 
     out = []
-    for a in audit_model.get_field_history("product", barcode, "sell_price"):
-        out.append({
-            "movement_type": "PRICE_CHANGE",
-            "quantity": 0.0,
-            "reference": "",
-            "notes": f"Sell price {_fmt(a['old_value'])} → {_fmt(a['new_value'])}"
-                     + (f"  |  by {a['changed_by']}" if a["changed_by"] else ""),
-            "created_at": a["changed_at"],
-        })
+    for field, label, places in (("sell_price", "Sell price", 2), ("cost_price", "Cost price", 4)):
+        for a in audit_model.get_field_history("product", barcode, field):
+            out.append({
+                "movement_type": "PRICE_CHANGE",
+                "quantity": 0.0,
+                "reference": "",
+                "notes": f"{label} {_money(a['old_value'], places)} → {_money(a['new_value'], places)}"
+                         + (f"  |  by {a['changed_by']}" if a["changed_by"] else ""),
+                "created_at": a["changed_at"],
+            })
     return out
 
 

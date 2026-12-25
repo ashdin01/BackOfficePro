@@ -663,6 +663,59 @@ class TestPriceChangeHistory:
         assert len(only) == 1
 
 
+class TestCostChangesInHistory:
+    @staticmethod
+    def _edit(barcode, **changes):
+        p = product_ctrl.get_product_by_barcode(barcode)
+        args = dict(sell_price=p['sell_price'], cost_price=p['cost_price'])
+        args.update(changes)
+        product_model.update(
+            barcode, p['description'], p['brand'], p['plu'], p['supplier_sku'],
+            p['pack_qty'], p['pack_unit'], p['group_id'], p['department_id'],
+            p['supplier_id'], p['unit'], args['sell_price'], args['cost_price'],
+            p['tax_rate'], p['reorder_point'])
+
+    def _notes(self, barcode):
+        return [r['notes'] for r in product_ctrl.get_movement_history(barcode, 'PRICE_CHANGE')]
+
+    def test_a_hand_edited_cost_appears_with_who_changed_it(self, test_db, product_barcode):
+        from database.audit_context import set_context
+        set_context('ash', 'UI')
+        try:
+            old = float(product_ctrl.get_product_by_barcode(product_barcode)['cost_price'] or 0)
+            self._edit(product_barcode, cost_price=old + 1)
+        finally:
+            set_context('', '')
+        notes = self._notes(product_barcode)
+        assert len(notes) == 1
+        assert notes[0].startswith("Cost price $") and f"${old + 1:.2f}" in notes[0] and "by ash" in notes[0]
+
+    def test_sell_and_cost_changes_each_get_a_row(self, test_db, product_barcode):
+        p = product_ctrl.get_product_by_barcode(product_barcode)
+        self._edit(product_barcode, sell_price=float(p['sell_price']) + 1, cost_price=float(p['cost_price'] or 0) + 1)
+        notes = self._notes(product_barcode)
+        assert sorted(n.split(" $")[0] for n in notes) == ["Cost price", "Sell price"]
+
+    def test_costs_keep_their_fourth_decimal_but_not_trailing_zeros(self, test_db, product_barcode):
+        self._edit(product_barcode, cost_price=4.5151)
+        self._edit(product_barcode, cost_price=3.0)
+        notes = " ".join(self._notes(product_barcode))
+        assert "$4.5151 → $3.00" in notes
+
+    def test_an_unchanged_price_adds_no_row(self, test_db, product_barcode):
+        self._edit(product_barcode)
+        assert self._notes(product_barcode) == []
+
+    def test_a_cost_change_from_a_po_receipt_is_not_shown_twice(self, test_db, db_conn, product_barcode):
+        db_conn.execute(
+            "INSERT INTO stock_movements (barcode, movement_type, quantity, reference, notes, old_cost, new_cost) "
+            "VALUES (?, 'REVALUE', 0, 'PO-1', 'Cost changed $1.00 → $2.00', 1.0, 2.0)", (product_barcode,))
+        db_conn.commit()
+        rows = product_ctrl.get_movement_history(product_barcode)
+        assert [r['movement_type'] for r in rows].count('REVALUE') == 1
+        assert [r for r in rows if r['movement_type'] == 'PRICE_CHANGE'] == []
+
+
 def test_add_alias_duplicate_reports_owner(test_db, product_barcode):
     import pytest
     product_ctrl.add_alias('9300000000098', product_barcode, 'a')
