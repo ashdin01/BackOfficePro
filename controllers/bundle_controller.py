@@ -1,20 +1,22 @@
 import models.bundle as bundle_model
 
 
-def get_all(active_only=False) -> list[dict]:
-    return bundle_model.get_all(active_only=active_only)
+def get_all(active_only=False, include_upcoming=False) -> list[dict]:
+    return bundle_model.get_all(active_only=active_only, include_upcoming=include_upcoming)
 
 
 def get_by_id(bundle_id) -> dict | None:
     return bundle_model.get_by_id(bundle_id)
 
 
-def create(name, description, required_qty, price) -> int:
-    return bundle_model.create(name, description, required_qty, price)
+def create(name, description, required_qty, price, *, start_date=None, end_date=None) -> int:
+    return bundle_model.create(name, description, required_qty, price, start_date, end_date)
 
 
-def update(bundle_id, name, description, required_qty, price, active) -> None:
-    return bundle_model.update(bundle_id, name, description, required_qty, price, active)
+def update(bundle_id, name, description, required_qty, price, active, *,
+           start_date=None, end_date=None) -> None:
+    return bundle_model.update(bundle_id, name, description, required_qty, price, active,
+                               start_date, end_date)
 
 
 def get_eligible(bundle_id) -> list[dict]:

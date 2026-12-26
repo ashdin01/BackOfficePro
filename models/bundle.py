@@ -1,13 +1,22 @@
+from datetime import date
+
 from database.connection import db_conn
 
 
-def get_all(active_only=False):
+def get_all(active_only=False, include_upcoming=False):
+    """All bundles, or with active_only just those on offer today (plus, with
+    include_upcoming, those that start later)."""
     with db_conn() as conn:
-        q = "SELECT * FROM bundles"
+        q, params = "SELECT * FROM bundles", ()
         if active_only:
-            q += " WHERE active=1"
+            today = date.today().isoformat()
+            q += " WHERE active=1 AND (end_date IS NULL OR end_date >= ?)"
+            params = (today,)
+            if not include_upcoming:
+                q += " AND (start_date IS NULL OR start_date <= ?)"
+                params += (today,)
         q += " ORDER BY name"
-        return conn.execute(q).fetchall()
+        return conn.execute(q, params).fetchall()
 
 
 def get_by_id(bundle_id):
@@ -16,21 +25,25 @@ def get_by_id(bundle_id):
         return dict(row) if row else None
 
 
-def create(name, description, required_qty, price):
+def create(name, description, required_qty, price, start_date=None, end_date=None):
     with db_conn() as conn:
         cur = conn.execute(
-            "INSERT INTO bundles (name, description, required_qty, price) VALUES (?,?,?,?)",
-            (name, description or '', required_qty, price)
+            "INSERT INTO bundles (name, description, required_qty, price, start_date, end_date)"
+            " VALUES (?,?,?,?,?,?)",
+            (name, description or '', required_qty, price, start_date, end_date)
         )
         conn.commit()
         return cur.lastrowid
 
 
-def update(bundle_id, name, description, required_qty, price, active):
+def update(bundle_id, name, description, required_qty, price, active,
+           start_date=None, end_date=None):
     with db_conn() as conn:
         conn.execute(
-            "UPDATE bundles SET name=?, description=?, required_qty=?, price=?, active=? WHERE id=?",
-            (name, description or '', required_qty, price, 1 if active else 0, bundle_id)
+            "UPDATE bundles SET name=?, description=?, required_qty=?, price=?, active=?,"
+            " start_date=?, end_date=? WHERE id=?",
+            (name, description or '', required_qty, price, 1 if active else 0,
+             start_date, end_date, bundle_id)
         )
         conn.commit()
 

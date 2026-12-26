@@ -6,6 +6,7 @@ Screen indices match the order screens are built in MainWindow._build_ui():
   1  Products      5  Reports           9  Bundles
   2  Suppliers     6  Stocktake        10  A/Receivable
   3  Departments   7  Stock Adjust     11  Total Sales
+ 12  Specials     13  Kits             14  Notes
 
 STAFF may only view the four read-only / sales-facing screens.
 Every other role (MANAGER, ADMIN) has full access.

@@ -8,6 +8,8 @@ from PyQt6.QtGui import QFont
 import config.styles as styles
 import controllers.dashboard_controller as dash_ctrl
 import controllers.tasks_controller as tasks_ctrl
+import controllers.special_controller as special_ctrl
+import controllers.note_controller as note_ctrl
 import scripts.import_sales as import_sales
 from controllers.backup_controller import backup_after_import
 from utils.open_file import open_with_default_app
@@ -376,6 +378,9 @@ class HomeScreen(QWidget):
         "po_delivery": ("View PO →", "_view_po"),
         "rsa_expiry":  ("Renew →",   "_renew_rsa"),
         "batch_expiry": ("Handled ✓", "_mark_batch_handled"),
+        "note":          ("Done ✓", "_mark_note_done"),
+        "special_start": ("Print && tick off", "_special_start"),
+        "special_end":   ("Print && tick off", "_special_end"),
     }
 
     def _refresh_upcoming_tasks(self):
@@ -416,6 +421,9 @@ class HomeScreen(QWidget):
             title_lbl = QLabel(f"{task['icon']}  {task['title']}")
             title_lbl.setStyleSheet(
                 f"font-size: 13px; font-weight: bold; color: {styles.CLR_TEXT}; background: transparent;")
+            # Titles can be typed by the user: never read them as markup.
+            title_lbl.setTextFormat(Qt.TextFormat.PlainText)
+            title_lbl.setWordWrap(True)
             text_col.addWidget(title_lbl)
             subtitle_lbl = QLabel(task["subtitle"])
             subtitle_lbl.setStyleSheet(
@@ -424,8 +432,7 @@ class HomeScreen(QWidget):
 
             row = QHBoxLayout()
             row.setSpacing(12)
-            row.addLayout(text_col)
-            row.addStretch()
+            row.addLayout(text_col, 1)
 
             btn_label, handler_name = self._TASK_BUTTON[task["kind"]]
             btn = QPushButton(btn_label)
@@ -457,6 +464,33 @@ class HomeScreen(QWidget):
         except Exception as e:
             logging.exception("HomeScreen: could not print the use-by list")
             QMessageBox.warning(self, "Print use-by list", str(e))
+
+    def _mark_note_done(self, note_id):
+        note_ctrl.set_done(note_id)
+        self._refresh_upcoming_tasks()
+
+    def _special_start(self, special_id):
+        self._special_sheet(special_id, "start")
+
+    def _special_end(self, special_id):
+        self._special_sheet(special_id, "end")
+
+    def _special_sheet(self, special_id, phase):
+        try:
+            open_with_default_app(special_ctrl.write_sheet_pdf(special_id, phase))
+        except Exception as e:
+            logging.exception("HomeScreen: could not print the special sheet")
+            QMessageBox.warning(self, "Special", str(e))
+            return
+        answer = QMessageBox.question(
+            self, "Special",
+            "Have the prices been changed in ATRIA and on the tickets?\n\n"
+            "Choose No to keep the reminder.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No)
+        if answer == QMessageBox.StandardButton.Yes:
+            special_ctrl.mark_done(special_id, phase)
+            self._refresh_upcoming_tasks()
 
     def _new_po_for(self, supplier_id):
         from views.purchase_orders.po_create import POCreate

@@ -310,7 +310,9 @@ CREATE TABLE IF NOT EXISTS bundles (
     required_qty INTEGER NOT NULL DEFAULT 4 CHECK (required_qty > 0),
     price        REAL    NOT NULL DEFAULT 0 CHECK (price >= 0),
     active       INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
-    created_at   DATETIME DEFAULT CURRENT_TIMESTAMP
+    created_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+    start_date   TEXT,   -- optional: offered only between these dates, inclusive
+    end_date     TEXT
 );
 
 CREATE TABLE IF NOT EXISTS bundle_eligible (
@@ -326,6 +328,39 @@ CREATE TABLE IF NOT EXISTS bundle_eligible (
 
 CREATE INDEX IF NOT EXISTS idx_bundle_eligible_bundle ON bundle_eligible(bundle_id);
 CREATE INDEX IF NOT EXISTS idx_bundle_eligible_barcode ON bundle_eligible(barcode);
+
+CREATE TABLE IF NOT EXISTS specials (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT NOT NULL,
+    start_date    TEXT NOT NULL,
+    end_date      TEXT NOT NULL,
+    active        INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+    start_done_at TEXT,   -- ticked off: prices changed at the till and on tickets
+    end_done_at   TEXT,   -- ticked off: prices changed back
+    created_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
+    CHECK (end_date >= start_date)
+);
+
+CREATE TABLE IF NOT EXISTS special_items (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    special_id    INTEGER NOT NULL,
+    barcode       TEXT NOT NULL,
+    special_price REAL NOT NULL CHECK (special_price > 0),
+    normal_price  REAL,   -- normal sell price and cost (ex GST) when last saved
+    cost_price    REAL,   -- before the start date, for later reporting
+    FOREIGN KEY (special_id) REFERENCES specials(id) ON DELETE CASCADE,
+    FOREIGN KEY (barcode)    REFERENCES products(barcode) ON DELETE CASCADE,
+    UNIQUE (special_id, barcode)
+);
+CREATE INDEX IF NOT EXISTS idx_special_items_barcode ON special_items(barcode);
+
+CREATE TABLE IF NOT EXISTS notes (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    note       TEXT NOT NULL,
+    due_date   TEXT NOT NULL,
+    done_at    TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE IF NOT EXISTS plu_barcode_map (
     plu       INTEGER PRIMARY KEY,

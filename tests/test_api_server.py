@@ -1253,3 +1253,9 @@ class TestMobileStockBatchesAndLabel:
         client, h = stock_client
         assert client.post(f"/api/v1/stock/{product_barcode}/label", headers=h,
                            json={"copies": copies}).status_code == 400
+
+
+def test_specials_returns_list(api_client):
+    client, key = api_client
+    r = client.get("/api/v1/specials", headers=_h(key))
+    assert r.status_code == 200 and r.get_json() == []

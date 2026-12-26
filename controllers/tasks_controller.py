@@ -14,6 +14,8 @@ import models.purchase_order as po_model
 import models.user as user_model
 import models.product_batches as product_batches_model
 import models.settings as settings_model
+import controllers.special_controller as special_ctrl
+import controllers.note_controller as note_ctrl
 
 
 def _parse_date(value):
@@ -84,6 +86,36 @@ def get_upcoming_tasks() -> list[dict]:
             "barcode": batch["barcode"],
             "qty_received": batch["qty_received"],
             "received_date": batch["received_date"],
+        })
+
+    for phase, special in special_ctrl.get_reminders(today):
+        due_date = _parse_date(special["start_date" if phase == "start" else "end_date"])
+        if phase == "start":
+            subtitle = f"Special starts {due_date:%a %d %b} \u2014 set prices and tickets"
+        elif not special["active"]:
+            subtitle, due_date = "Special cancelled \u2014 change prices back", today
+        else:
+            subtitle = f"Special ends {due_date:%a %d %b} \u2014 change prices back after close"
+        tasks.append({
+            "kind": f"special_{phase}",
+            "icon": "\U0001f3f7",
+            "title": special["name"],
+            "subtitle": subtitle,
+            "due_date": due_date,
+            "ref_id": special["id"],
+            "severity": _severity(due_date, today),
+        })
+
+    for note in note_ctrl.get_reminders(today):
+        due_date = _parse_date(note["due_date"])
+        tasks.append({
+            "kind": "note",
+            "icon": "\U0001f4dd",
+            "title": note["note"],
+            "subtitle": f"Due {due_date.strftime('%d %b %Y')}",
+            "due_date": due_date,
+            "ref_id": note["id"],
+            "severity": _severity(due_date, today),
         })
 
     # RSA renewals always lead the list — a lapsed RSA cert is a compliance

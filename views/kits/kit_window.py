@@ -196,7 +196,18 @@ class KitWindow(QWidget):
         self.hist.setMaximumHeight(150)
         layout.addWidget(self.hist)
 
-        QShortcut(QKeySequence("Escape"), self, self.close)
+        QShortcut(QKeySequence("Escape"), self, self._escape)
+
+    def _escape(self):
+        """Close as a window; as a main-menu screen, go back Home."""
+        if self.isWindow():
+            self.close()
+        else:
+            self.window()._switch(0)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._load_kits()
 
     # ── Loading ───────────────────────────────────────────────────────────────
     def _load_kits(self, select_barcode=None):

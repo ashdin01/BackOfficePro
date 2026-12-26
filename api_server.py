@@ -29,6 +29,7 @@ import controllers.bundle_controller as bundle_ctrl
 import controllers.sales_report_controller as sales_ctrl
 import controllers.purchase_order_controller as po_ctrl
 import controllers.held_sale_controller as held_sale_ctrl
+import controllers.special_controller as special_ctrl
 import controllers.warehouse_order_controller as warehouse_order_ctrl
 import controllers.market_controller as market_ctrl
 from utils.quantity import as_qty, pack_size
@@ -710,8 +711,11 @@ def record_pos_open_refund():
 
 @app.route("/api/v1/bundles")
 def list_bundles():
-    """Return all active bundles with their eligible item barcodes — consumed by RetailPOSPro."""
-    bundles = bundle_ctrl.get_all(active_only=True)
+    """Bundles on offer today with their eligible item barcodes — consumed by RetailPOSPro.
+
+    ?upcoming=1 adds those that start later, for tills that check the dates."""
+    bundles = bundle_ctrl.get_all(active_only=True,
+                                  include_upcoming=request.args.get("upcoming") == "1")
     result  = []
     for b in bundles:
         eligible = bundle_ctrl.get_eligible(b['id'])
@@ -721,6 +725,8 @@ def list_bundles():
             'description':  b['description'] or '',
             'required_qty': b['required_qty'],
             'price':        b['price'],
+            'start_date':   b['start_date'],
+            'end_date':     b['end_date'],
             'eligible':     [
                 {'barcode': e['barcode'], 'description': e['description'],
                  'unit_qty': int(e['unit_qty'] or 1)}
@@ -728,6 +734,12 @@ def list_bundles():
             ],
         })
     return jsonify(result)
+
+
+@app.route("/api/v1/specials")
+def list_specials():
+    """Running and upcoming specials — consumed by RetailPOSPro."""
+    return jsonify(special_ctrl.get_for_pos())
 
 
 # ── Purchase Order receiving ──────────────────────────────────────────────────

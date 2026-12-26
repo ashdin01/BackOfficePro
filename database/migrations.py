@@ -1047,6 +1047,54 @@ def migrate_v91(conn):
     conn.commit()
 
 
+def migrate_v93(conn):
+    """Dated specials, and optional start/end dates on bundles."""
+    conn.execute("""
+CREATE TABLE IF NOT EXISTS specials (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT NOT NULL,
+    start_date    TEXT NOT NULL,
+    end_date      TEXT NOT NULL,
+    active        INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+    start_done_at TEXT,   -- ticked off: prices changed at the till and on tickets
+    end_done_at   TEXT,   -- ticked off: prices changed back
+    created_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
+    CHECK (end_date >= start_date)
+)
+    """)
+    conn.execute("""
+CREATE TABLE IF NOT EXISTS special_items (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    special_id    INTEGER NOT NULL,
+    barcode       TEXT NOT NULL,
+    special_price REAL NOT NULL CHECK (special_price > 0),
+    normal_price  REAL,   -- normal sell price and cost (ex GST) when last saved
+    cost_price    REAL,   -- before the start date, for later reporting
+    FOREIGN KEY (special_id) REFERENCES specials(id) ON DELETE CASCADE,
+    FOREIGN KEY (barcode)    REFERENCES products(barcode) ON DELETE CASCADE,
+    UNIQUE (special_id, barcode)
+)
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_special_items_barcode ON special_items(barcode)")
+    for column in ("start_date", "end_date"):
+        _add_column(conn, f"ALTER TABLE bundles ADD COLUMN {column} TEXT")
+    conn.commit()
+
+
+def migrate_v94(conn):
+    """Notes with a due date, shown in Upcoming Tasks."""
+    conn.execute("""
+CREATE TABLE IF NOT EXISTS notes (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    note       TEXT NOT NULL,
+    due_date   TEXT NOT NULL,
+    done_at    TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+)
+    """)
+    conn.commit()
+
+
 _MIGRATIONS: dict[int, tuple] = {
     55: (migrate_v55, "no_negative_soh flag on departments (FRESH on); db_meta dedupe"),
     56: (migrate_v56, "online_available flag on products for shop.littleredapple.com.au"),
@@ -1086,4 +1134,6 @@ _MIGRATIONS: dict[int, tuple] = {
     90: (migrate_v90, "packaging_cost and cost_note on product_selling_units"),
     91: (migrate_v91, "pos_open_refunds table for POS refunds without a receipt"),
     92: (migrate_v92, "weather_forecasts table"),
+    93: (migrate_v93, "specials and special_items; start/end dates on bundles"),
+    94: (migrate_v94, "notes with due dates for Upcoming Tasks"),
 }

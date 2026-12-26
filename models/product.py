@@ -301,6 +301,12 @@ def rename_barcode(old_bc, new_bc):
         conn.execute("UPDATE barcode_aliases SET alias_barcode=? WHERE alias_barcode=?", (new_bc, old_bc))
         conn.execute("UPDATE plu_barcode_map SET barcode=? WHERE barcode=?", (new_bc, old_bc))
         conn.execute("UPDATE stocktake_counts SET barcode=? WHERE barcode=?", (new_bc, old_bc))
+        conn.execute("UPDATE bundle_eligible SET barcode=? WHERE barcode=?", (new_bc, old_bc))
+        conn.execute("UPDATE special_items SET barcode=? WHERE barcode=?", (new_bc, old_bc))
+        conn.execute("UPDATE kit_components SET parent_barcode=? WHERE parent_barcode=?", (new_bc, old_bc))
+        conn.execute("UPDATE kit_components SET component_barcode=? WHERE component_barcode=?",
+                     (new_bc, old_bc))
+        conn.execute("UPDATE kit_builds SET parent_barcode=? WHERE parent_barcode=?", (new_bc, old_bc))
         conn.commit()
 
 

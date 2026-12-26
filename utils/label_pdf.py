@@ -139,6 +139,39 @@ def generate_edikio_label_pdf(barcode, description, price_inc_gst, unit='EA',
     return path
 
 
+def generate_special_tickets_pdf(items, end_date, path, large=True) -> str:
+    """One ticket per item: description, special price, normal price, last day.
+    items need description, special_price, sell_price, unit and variable_weight."""
+    width_mm, height_mm = get_label_size_mm(large=large)
+    page_w, page_h = width_mm * mm, height_mm * mm
+    c = pdfcanvas.Canvas(path, pagesize=(page_w, page_h))
+    for item in items:
+        margin = 2 * mm
+        inner = page_w - 2 * margin
+        lines, size = _fit_wrapped_lines(item["description"] or "", _FONT_BOLD, inner,
+                                         page_h * 0.3, max_lines=2, max_size=16, min_size=7)
+        c.setFont(_FONT_BOLD, size)
+        y = page_h - margin - size * 0.8
+        for line in lines:
+            c.drawCentredString(page_w / 2, y, line)
+            y -= size * 1.15
+        weighed = item["variable_weight"] or (item["unit"] or "").lower() == "kg"
+        price = f"${item['special_price']:.2f}{'/kg' if weighed else ''}"
+        price_size = _fit_font_size(price, _FONT_BOLD, inner, page_h * 0.42,
+                                    max_size=page_h * 0.45, min_size=10)
+        c.setFont(_FONT_BOLD, price_size)
+        c.drawCentredString(page_w / 2, page_h * 0.22, price)
+        foot = f"until {end_date:%a %d %b}"
+        if (item["sell_price"] or 0) > item["special_price"]:
+            foot = f"was ${item['sell_price']:.2f}  \u2022  {foot}"
+        c.setFont(_FONT, _fit_font_size(foot, _FONT, inner, page_h * 0.12,
+                                        max_size=11, min_size=5))
+        c.drawCentredString(page_w / 2, margin, foot)
+        c.showPage()
+    c.save()
+    return path
+
+
 def _draw_label(c, page_w, page_h, barcode, description, price_inc_gst, plu):
     """
     Two horizontal bands:

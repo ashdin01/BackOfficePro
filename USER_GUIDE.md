@@ -289,6 +289,35 @@ Most reports have date-range filters and can be exported to CSV.
 
 ---
 
+## Notes
+
+**Notes** in the menu (hotkey **N**) holds reminders, each with a description and an action date, such as "add Easter trading hours to Google Maps". A note appears under **Upcoming Tasks** on the Home screen 5 days before its action date, and stays there, marked overdue after that date, until you press **Done ✓**. Notes are not included on the printed use-by list.
+
+## Specials, Bundles and Kits
+
+These three sit together in the menu (hotkeys **C**, **B**, **I**).
+
+### Specials
+
+A special is a sale price on chosen products from a first day to a last day, both included. The normal price is not changed.
+
+1. **Specials → + Add Special**, then enter a name and the two dates.
+2. Add products by barcode or with **+ Add products…** (filter by group, **Tick all shown**).
+3. Type each special price, or enter a **% off** and **Apply to all**. The margin column turns red below cost.
+4. **Start sheet** lists the prices to enter in ATRIA, **Sale tickets** prints the tickets, **End sheet** lists the prices to change back.
+
+RetailPOSPro tills pick specials up at their next sync and start and stop them by date, even while offline.
+
+A product cannot be in two specials with overlapping dates. BackOfficePro does not change ATRIA itself: the Home screen reminds you from the day before a special starts, and on its last day, until you tick it off.
+
+### Bundles (multi-buys)
+
+For "any 3 for $10": set **Required Qty** 3, **Bundle Price** 10, and add the products. Tick **Only between these dates** to limit the offer. An out-of-date bundle stops being sent to the tills at their next sync.
+
+### Kits
+
+See **Kits** in the menu to define a hamper's components and build or break down batches.
+
 ## Stocktake
 
 **Access:** Admin / Manager only.

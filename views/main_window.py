@@ -110,7 +110,10 @@ class MainWindow(QMainWindow):
             ("Stockta&ke",         6),
             ("Stock &Adjust",      7),
             ("&Sales",             8),
+            ("Spe&cials",         12),
             ("Bun&dles",           9),
+            ("K&its",             13),
+            ("&Notes",            14),
         ]
         _role = self.current_user.get("role", "STAFF")
 
@@ -205,7 +208,7 @@ class MainWindow(QMainWindow):
             self._update_api_status()
 
         sidebar_layout.addSpacing(8)
-        hint = QLabel("Hotkeys (outside text fields):\nH·P·S·D·O·V·R·K·A·L·B")
+        hint = QLabel("Hotkeys (outside text fields):\nH·P·S·D·O·V·T·R·K·A·L·C·B·I·N")
         hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         hint.setStyleSheet("color: grey; font-size: 10px;")
         sidebar_layout.addWidget(hint)
@@ -247,6 +250,9 @@ class MainWindow(QMainWindow):
         from views.bundles.bundle_list import BundleList
         from views.ar.invoice_list import InvoiceList
         from views.reports.total_sales_report import TotalSalesReport
+        from views.specials.special_list import SpecialList
+        from views.kits.kit_window import KitWindow
+        from views.notes.note_list import NoteList
 
         screen_classes = [
             ("HomeScreen",        lambda: HomeScreen(on_navigate=self._switch)),
@@ -261,6 +267,9 @@ class MainWindow(QMainWindow):
             ("BundleList",        lambda: BundleList()),
             ("InvoiceList",       lambda: InvoiceList()),
             ("TotalSalesReport",  lambda: TotalSalesReport()),
+            ("SpecialList",       lambda: SpecialList()),
+            ("KitWindow",         lambda: KitWindow()),
+            ("NoteList",          lambda: NoteList()),
         ]
 
         self.screens = []
@@ -410,6 +419,9 @@ class MainWindow(QMainWindow):
             Qt.Key.Key_B:      9,
             Qt.Key.Key_V:     10,
             Qt.Key.Key_T:     11,
+            Qt.Key.Key_C:     12,
+            Qt.Key.Key_I:     13,
+            Qt.Key.Key_N:     14,
             Qt.Key.Key_Escape: 0,
         }
         if event.key() in nav:

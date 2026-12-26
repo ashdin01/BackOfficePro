@@ -20,7 +20,7 @@ _REPOINT = (
 # Handled with custom logic below.
 _CUSTOM = (
     "products", "stock_on_hand", "barcode_aliases", "product_suppliers",
-    "stocktake_counts", "bundle_eligible",
+    "stocktake_counts", "bundle_eligible", "special_items",
 )
 # Merge is refused when the duplicate/keeper appears in these.
 _REFUSED = ("product_selling_units", "kit_components", "kit_builds")
@@ -123,6 +123,11 @@ def merge(dup, keeper, user=None):
         conn.execute("""DELETE FROM bundle_eligible WHERE barcode=? AND bundle_id IN
                         (SELECT bundle_id FROM bundle_eligible WHERE barcode=?)""", (dup, keeper))
         conn.execute("UPDATE bundle_eligible SET barcode=? WHERE barcode=?", (keeper, dup))
+
+        # Specials: UNIQUE(special, barcode); the keeper's price wins
+        conn.execute("""DELETE FROM special_items WHERE barcode=? AND special_id IN
+                        (SELECT special_id FROM special_items WHERE barcode=?)""", (dup, keeper))
+        conn.execute("UPDATE special_items SET barcode=? WHERE barcode=?", (keeper, dup))
 
         # Supplier links: UNIQUE(barcode, supplier); keeper's links/default win
         conn.execute("""DELETE FROM product_suppliers WHERE barcode=? AND supplier_id IN

@@ -9,8 +9,8 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 
-def build_price_change_pdf(path, changes, created_at, store_name=''):
-    title = ParagraphStyle("title", fontName="Helvetica-Bold", fontSize=18, leading=22)
+def build_price_change_pdf(path, changes, created_at, store_name='', title='PRICE CHANGES'):
+    heading_style = ParagraphStyle("title", fontName="Helvetica-Bold", fontSize=18, leading=22)
     small = ParagraphStyle("small", fontName="Helvetica", fontSize=9, leading=12)
     item = ParagraphStyle("item", fontName="Helvetica", fontSize=12, leading=14)
 
@@ -36,9 +36,9 @@ def build_price_change_pdf(path, changes, created_at, store_name=''):
     table.setStyle(TableStyle(style))
     heading = f"{store_name}  |  " if store_name else ""
     doc = SimpleDocTemplate(path, pagesize=A4, leftMargin=12 * mm, rightMargin=12 * mm,
-                            topMargin=12 * mm, bottomMargin=12 * mm, title="Price Changes")
+                            topMargin=12 * mm, bottomMargin=12 * mm, title=title)
     doc.build([
-        Paragraph("PRICE CHANGES", title),
+        Paragraph(escape(title), heading_style),
         Paragraph(escape(f"{heading}{created_at:%a %d %b %Y %H:%M}  |  {len(changes)} item(s)"), small),
         Spacer(1, 5 * mm),
         table,

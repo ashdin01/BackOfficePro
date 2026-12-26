@@ -1,3 +1,5 @@
+from datetime import date
+
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
     QTableWidget, QTableWidgetItem, QLabel, QHeaderView
@@ -45,15 +47,16 @@ class BundleList(KeyboardMixin, BaseView):
         layout.addWidget(self.search)
 
         self.table = QTableWidget()
-        self.table.setColumnCount(5)
+        self.table.setColumnCount(6)
         self.table.setHorizontalHeaderLabels(
-            ["Name", "Description", "Required Qty", "Bundle Price", "Active"]
+            ["Name", "Description", "Required Qty", "Bundle Price", "Active", "Dates"]
         )
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.table.setColumnWidth(2, 110)
         self.table.setColumnWidth(3, 110)
         self.table.setColumnWidth(4, 70)
+        self.table.setColumnWidth(5, 190)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.doubleClicked.connect(self._edit)
@@ -89,6 +92,10 @@ class BundleList(KeyboardMixin, BaseView):
             if not row['active']:
                 active_item.setForeground(Qt.GlobalColor.darkGray)
             self.table.setItem(r, 4, active_item)
+            start, end = dict(row).get('start_date'), dict(row).get('end_date')
+            days = [f"{date.fromisoformat(d):%d %b %Y}" if d else "" for d in (start, end)]
+            self.table.setItem(r, 5, QTableWidgetItem(
+                " \u2013 ".join(days) if start or end else "Always"))
         self.status.setText(f"{self.table.rowCount()} bundle(s)")
 
     def _open_win(self, win):
