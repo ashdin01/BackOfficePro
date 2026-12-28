@@ -266,6 +266,10 @@ def get_recent_sales(days=7, today=None) -> dict:
 def backfill_movements(plu, barcode: str):
     """Create stock movements for sales_daily rows imported before PLU was mapped.
 
+    As in the import, a selling unit (case, 6-pack) comes off its master
+    product, unit_qty at a time. A day already deducted from either the master
+    or the case itself (its history before it became a selling unit) is skipped.
+
     A day already has its stock deducted if any SALE movement exists for it
     under either reference format: the plain ``SALE-<date>-PLU<n>`` written
     before v2.17.1, or the versioned ``SALE-<date>-PLU<n>-Q<total>`` written by
@@ -275,36 +279,42 @@ def backfill_movements(plu, barcode: str):
     try:
         plu_str = str(plu).strip()
         with db_conn() as conn:
+            su = conn.execute(
+                "SELECT master_barcode, unit_qty FROM product_selling_units "
+                "WHERE barcode=? AND active=1", (barcode,)
+            ).fetchone()
+            target, unit_qty = (su['master_barcode'], su['unit_qty'] or 1) if su else (barcode, 1)
+
             orphaned = conn.execute("""
                 SELECT sd.sale_date, sd.plu, sd.plu_name, sd.quantity, sd.weight_kg
                 FROM sales_daily sd
                 WHERE sd.plu = ?
                 AND NOT EXISTS (
                     SELECT 1 FROM stock_movements sm
-                    WHERE sm.barcode = ?
+                    WHERE sm.barcode IN (?, ?)
                     AND (sm.reference = 'SALE-' || sd.sale_date || '-PLU' || sd.plu
                          OR sm.reference LIKE 'SALE-' || sd.sale_date || '-PLU' || sd.plu || '-Q%')
                 )
                 ORDER BY sd.sale_date
-            """, (plu_str, barcode)).fetchall()
+            """, (plu_str, barcode, target)).fetchall()
 
             if not orphaned:
                 return
 
             import models.stock_on_hand as stock_on_hand
-            by_kg = stock_on_hand.sold_by_kg(conn, barcode)
+            by_kg = stock_on_hand.sold_by_kg(conn, target)
             backfilled = 0
             for row in orphaned:
                 reference = f"SALE-{row['sale_date']}-PLU{row['plu']}"
                 weighed   = by_kg and bool(row['weight_kg'])
-                quantity  = float(row['weight_kg'] if weighed else row['quantity'])
+                quantity  = float(row['weight_kg'] if weighed else row['quantity'] * unit_qty)
                 plu_name  = row['plu_name'] or ""
 
                 conn.execute("""
                     INSERT INTO stock_movements
                         (barcode, movement_type, quantity, reference, notes, created_by)
                     VALUES (?, 'SALE', ?, ?, ?, 'PDF Import (backfill)')
-                """, (barcode, -quantity, reference,
+                """, (target, -quantity, reference,
                       f"Backfill: {plu_name} ({quantity} {'kg' if weighed else 'units'})"))
 
                 conn.execute("""
@@ -313,17 +323,17 @@ def backfill_movements(plu, barcode: str):
                     ON CONFLICT(barcode) DO UPDATE SET
                         quantity = quantity + excluded.quantity,
                         last_updated = CURRENT_TIMESTAMP
-                """, (barcode, -quantity))
+                """, (target, -quantity))
 
                 backfilled += 1
 
             stock_on_hand.clamp_negative_soh(
-                conn, barcode, reference=f"PLU{plu_str} backfill",
+                conn, target, reference=f"PLU{plu_str} backfill",
                 created_by='PDF Import (backfill)')
             conn.commit()
             if backfilled:
                 logging.info("Backfilled %d sale movements for PLU %s → %s",
-                             backfilled, plu, barcode)
+                             backfilled, plu, target)
     except Exception as e:
         logging.warning("Sales backfill error: %s", e, exc_info=True)
 

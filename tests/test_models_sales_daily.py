@@ -286,3 +286,39 @@ class TestBackfillIgnoresVersionedReferences:
             (product_barcode,)
         ).fetchall()
         assert len(rows) == 1  # not doubled
+
+
+class TestBackfillSellingUnits:
+    """A case sale comes off the single item; it must not be deducted again."""
+
+    @pytest.fixture()
+    def case(self, test_db, db_conn, product_barcode):
+        dept = db_conn.execute("SELECT department_id FROM products WHERE barcode=?",
+                               (product_barcode,)).fetchone()[0]
+        db_conn.execute("INSERT INTO products (barcode, description, department_id) "
+                        "VALUES ('CASE', 'Case', ?)", (dept,))
+        db_conn.execute("INSERT INTO product_selling_units (master_barcode, barcode, label, unit_qty) "
+                        "VALUES (?, 'CASE', 'Case', 24)", (product_barcode,))
+        for day, qty in (('2026-05-01', 3), ('2026-05-02', 2)):
+            db_conn.execute("INSERT INTO sales_daily (sale_date, plu, plu_name, quantity, sales_dollars) "
+                            "VALUES (?, '455', 'Case', ?, 1)", (day, qty))
+        db_conn.commit()
+        return product_barcode
+
+    def _moves(self, db_conn):
+        return [tuple(r) for r in db_conn.execute(
+            "SELECT barcode, quantity, reference FROM stock_movements ORDER BY reference")]
+
+    def test_missing_days_come_off_the_master_in_singles(self, case, db_conn):
+        sd_model.backfill_movements('455', 'CASE')
+        assert [(b, q) for b, q, _ in self._moves(db_conn)] == [(case, -72), (case, -48)]
+
+    def test_days_already_deducted_are_left_alone(self, case, db_conn):
+        # one day taken off the master by the import, one off the case before it was linked
+        for bc, qty, ref in ((case, -72, 'SALE-2026-05-01-PLU455-Q3'),
+                             ('CASE', -2, 'SALE-2026-05-02-PLU455')):
+            db_conn.execute("INSERT INTO stock_movements (barcode, movement_type, quantity, reference) "
+                            "VALUES (?, 'SALE', ?, ?)", (bc, qty, ref))
+        db_conn.commit()
+        sd_model.backfill_movements('455', 'CASE')
+        assert len(self._moves(db_conn)) == 2

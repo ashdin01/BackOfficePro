@@ -283,3 +283,26 @@ class TestTopSellersReport:
         lines = out.read_text().splitlines()
         assert lines[0].startswith("rank,plu,item")
         assert lines[1] == "1,55,TEST BANANAS,Unmapped,7,3.5,Y,21.00"
+
+
+def test_sales_double_click_on_matched_row_does_not_rematch(test_db, qtbot, monkeypatch):
+    from views.reports.sales_report_view import SalesReportView
+    import views.products.product_edit as product_edit
+    view = SalesReportView()
+    qtbot.addWidget(view)
+    matched, opened = [], []
+    monkeypatch.setattr(view, "_open_match", matched.append)
+
+    class _Stop(Exception):
+        pass
+
+    def _fake_edit(barcode, on_save):
+        opened.append(barcode)
+        raise _Stop
+
+    monkeypatch.setattr(product_edit, "ProductEdit", _fake_edit)
+    with pytest.raises(_Stop):
+        view._on_double_click({"barcode": "B1"})
+    view._on_double_click({"barcode": "", "plu": "9"})
+    assert opened == ["B1"]
+    assert matched == [{"barcode": "", "plu": "9"}]

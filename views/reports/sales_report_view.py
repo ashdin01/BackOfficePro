@@ -51,6 +51,7 @@ def _stat_card(label, value, color=None):
 class SalesReportView(BaseView):
     def __init__(self):
         super().__init__()
+        self._open_wins = []
         _ensure_plu_map_table()   # create plu_barcode_map if not exists
         self._build_ui()
         self.load()
@@ -159,7 +160,7 @@ class SalesReportView(BaseView):
         self.product_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.product_table.customContextMenuRequested.connect(self._show_context_menu)
         self.product_table.doubleClicked.connect(
-            lambda idx: self._open_match(self._get_row_data(idx.row())))
+            lambda idx: self._on_double_click(self._get_row_data(idx.row())))
 
         tabs.addTab(self.product_table, "By Product")
 
@@ -450,6 +451,21 @@ class SalesReportView(BaseView):
         menu.addAction(act_view)
 
         menu.exec(self.product_table.viewport().mapToGlobal(pos))
+
+    def _on_double_click(self, row_data: dict):
+        """A matched row opens its product; only an unmatched one opens Match Item."""
+        barcode = (row_data or {}).get("barcode", "").strip()
+        if not barcode:
+            self._open_match(row_data)
+            return
+        from views.products.product_edit import ProductEdit
+        win = ProductEdit(barcode=barcode, on_save=self.load)
+        win.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        win.destroyed.connect(lambda: self._open_wins.remove(win) if win in self._open_wins else None)
+        self._open_wins.append(win)
+        win.show()
+        win.raise_()
+        win.activateWindow()
 
     def _open_match(self, row_data: dict):
         if not row_data: return
