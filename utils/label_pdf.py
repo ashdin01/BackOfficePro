@@ -30,10 +30,10 @@ _draw_edikio_card().
 """
 import logging
 import os
-import sys
 import tempfile
 import uuid
 
+from config.resources import resource_path
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as pdfcanvas
 from reportlab.pdfbase import pdfmetrics
@@ -43,10 +43,6 @@ from reportlab.graphics.barcode import code128
 
 import models.settings as settings_model
 
-if getattr(sys, 'frozen', False):
-    _BASE_DIR = os.path.dirname(sys.executable)
-else:
-    _BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 DEFAULT_WIDTH_MM  = 76.0   # 3"
 DEFAULT_HEIGHT_MM = 25.4   # 1"
@@ -60,7 +56,7 @@ EDIKIO_HEIGHT_MM = 54.0
 _FONT = "Sora"
 _FONT_BOLD = "Sora-Bold"
 
-_fonts_dir = os.path.join(_BASE_DIR, 'assets', 'fonts', 'Sora')
+_fonts_dir = resource_path('assets', 'fonts', 'Sora')
 try:
     pdfmetrics.registerFont(TTFont(_FONT, os.path.join(_fonts_dir, 'Sora-Regular.ttf')))
     pdfmetrics.registerFont(TTFont(_FONT_BOLD, os.path.join(_fonts_dir, 'Sora-Bold.ttf')))

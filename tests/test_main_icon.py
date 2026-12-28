@@ -40,7 +40,7 @@ def test_configure_app_icon_sets_icon(tmp_path):
 
     fn = _import_configure()
 
-    # Point BASE_DIR at a temp dir containing a copy of the real icon
+    # Point the resource folder at a temp dir containing a copy of the real icon
     import main as m
     real_ico = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                             'assets', 'icon.ico')
@@ -49,13 +49,9 @@ def test_configure_app_icon_sets_icon(tmp_path):
     import shutil
     shutil.copy(real_ico, assets_dir / 'icon.ico')
 
-    orig_base = m.BASE_DIR
-    try:
-        m.BASE_DIR = str(tmp_path)
+    with patch('config.resources.resource_dir', return_value=str(tmp_path)):
         fn(app)
         assert not app.windowIcon().isNull()
-    finally:
-        m.BASE_DIR = orig_base
 
 
 def test_configure_app_icon_missing_file_logs_warning(tmp_path, caplog):
@@ -66,14 +62,10 @@ def test_configure_app_icon_missing_file_logs_warning(tmp_path, caplog):
     app = QApplication.instance() or QApplication(sys.argv)
 
     import main as m
-    orig_base = m.BASE_DIR
-    try:
-        m.BASE_DIR = str(tmp_path)   # no assets/icon.ico here
+    with patch('config.resources.resource_dir', return_value=str(tmp_path)):   # no assets/icon.ico here
         with caplog.at_level(logging.WARNING, logger='root'):
             m._configure_app_icon(app)
         assert any('icon' in r.message.lower() for r in caplog.records)
-    finally:
-        m.BASE_DIR = orig_base
 
 
 def test_configure_app_icon_missing_file_does_not_raise(tmp_path):
@@ -83,12 +75,8 @@ def test_configure_app_icon_missing_file_does_not_raise(tmp_path):
     app = QApplication.instance() or QApplication(sys.argv)
 
     import main as m
-    orig_base = m.BASE_DIR
-    try:
-        m.BASE_DIR = str(tmp_path)
+    with patch('config.resources.resource_dir', return_value=str(tmp_path)):
         m._configure_app_icon(app)   # must not raise
-    finally:
-        m.BASE_DIR = orig_base
 
 
 # ── _configure_app_style ──────────────────────────────────────────────────────

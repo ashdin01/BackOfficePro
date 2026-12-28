@@ -401,8 +401,9 @@ def _any_pin_set_anywhere() -> bool:
 
 def _configure_app_icon(app):
     """Set the application window icon so it appears in the taskbar."""
+    from config.resources import resource_path
     from PyQt6.QtGui import QIcon
-    icon_path = os.path.join(BASE_DIR, 'assets', 'icon.ico')
+    icon_path = resource_path('assets', 'icon.ico')
     if os.path.isfile(icon_path):
         app.setWindowIcon(QIcon(icon_path))
         logging.info("App icon set from %s", icon_path)
@@ -487,8 +488,9 @@ def _configure_app_fonts():
     be assumed to have Sora installed system-wide.
     """
     from PyQt6.QtGui import QFontDatabase
+    from config.resources import resource_path
 
-    fonts_dir = os.path.join(BASE_DIR, 'assets', 'fonts', 'Sora')
+    fonts_dir = resource_path('assets', 'fonts', 'Sora')
     for filename in ('Sora-Regular.ttf', 'Sora-Bold.ttf'):
         path = os.path.join(fonts_dir, filename)
         if QFontDatabase.addApplicationFont(path) == -1:

@@ -1095,6 +1095,38 @@ CREATE TABLE IF NOT EXISTS notes (
     conn.commit()
 
 
+def migrate_v95(conn):
+    """One PLU per product, enforced by the database.
+
+    Where products already share a PLU, it stays with the one sales are
+    mapped to (else the active, most recently updated one) and is cleared
+    from the others, with an audit log entry for each.
+    """
+    from models.audit_log import record_changes
+    key = ("(CASE WHEN TRIM(plu) GLOB '*[^0-9]*' THEN TRIM(plu) "
+           "ELSE CAST(TRIM(plu) AS INTEGER) END)")
+    used = "TRIM(COALESCE(plu, '')) NOT IN ('', '0')"
+    rows = conn.execute(f"""
+        SELECT barcode, plu, {key} AS k,
+               EXISTS(SELECT 1 FROM plu_barcode_map m WHERE m.barcode = products.barcode
+                      AND CAST(m.plu AS TEXT) = CAST({key} AS TEXT)) AS mapped
+        FROM products WHERE {used}
+        ORDER BY mapped DESC, active DESC, updated_at DESC, barcode
+    """).fetchall()
+    seen = set()
+    for r in rows:
+        if r['k'] not in seen:
+            seen.add(r['k'])
+            continue
+        conn.execute("UPDATE products SET plu=NULL WHERE barcode=?", (r['barcode'],))
+        record_changes(conn, 'product', r['barcode'], {'plu': r['plu']}, {'plu': None},
+                       'migration v95')
+        logging.warning("Duplicate PLU %s removed from product %s", r['plu'], r['barcode'])
+    conn.execute(f"CREATE UNIQUE INDEX IF NOT EXISTS idx_products_plu_unique "
+                 f"ON products({key}) WHERE {used}")
+    conn.commit()
+
+
 _MIGRATIONS: dict[int, tuple] = {
     55: (migrate_v55, "no_negative_soh flag on departments (FRESH on); db_meta dedupe"),
     56: (migrate_v56, "online_available flag on products for shop.littleredapple.com.au"),
@@ -1136,4 +1168,5 @@ _MIGRATIONS: dict[int, tuple] = {
     92: (migrate_v92, "weather_forecasts table"),
     93: (migrate_v93, "specials and special_items; start/end dates on bundles"),
     94: (migrate_v94, "notes with due dates for Upcoming Tasks"),
+    95: (migrate_v95, "unique PLU per product; clears existing duplicates"),
 }

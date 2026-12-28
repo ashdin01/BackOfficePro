@@ -1,7 +1,8 @@
-"""Fail the build if a dynamically-loaded screen is missing from the exe.
+"""Fail the build if a dynamically-loaded screen or a font is missing.
 
 Usage: python ci/verify_bundle.py dist/BackOfficePro/BackOfficePro[.exe]
-Checks every views/reports/*.py and views/settings/*.py is in the PYZ.
+Checks every views/reports/*.py and views/settings/*.py is in the PYZ, and the
+fonts and icon are where config/resources.py looks for them (_internal/).
 """
 import os
 import sys
@@ -24,7 +25,13 @@ for pkg in ("reports", "settings"):
             if mod not in bundled:
                 missing.append(mod)
 
+internal = os.path.join(os.path.dirname(os.path.abspath(exe)), "_internal")
+for rel in ("assets/icon.ico", "assets/fonts/Sora/Sora-Regular.ttf",
+            "assets/fonts/Sora/Sora-Bold.ttf"):
+    if not os.path.isfile(os.path.join(internal, rel)):
+        missing.append("_internal/" + rel)
+
 if missing:
     print("MISSING FROM BUNDLE:\n  " + "\n  ".join(missing))
     sys.exit(1)
-print("Bundle check OK: all views.reports / views.settings modules present.")
+print("Bundle check OK: screens, fonts and icon present.")

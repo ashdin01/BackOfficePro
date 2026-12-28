@@ -1,3 +1,4 @@
+from models.product_plu import check_plu_free, move_plu_mapping
 from database.connection import db_conn
 from models.search_rank import rank_order
 
@@ -128,6 +129,7 @@ def create(barcode, description, department_id, supplier_id=None, unit='ea',
         plu='', supplier_sku='', base_sku='', pack_qty=1, pack_unit='ea', group_id=None,
         carton_sku=''):
     with db_conn() as conn:
+        plu = check_plu_free(conn, plu, barcode)
         conn.execute("""
             INSERT INTO products
                 (barcode, description, brand, plu, base_sku, supplier_sku, pack_qty, pack_unit,
@@ -139,6 +141,7 @@ def create(barcode, description, department_id, supplier_id=None, unit='ea',
               group_id, department_id, supplier_id, unit,
               sell_price, cost_price, tax_rate, reorder_point, reorder_max,
               variable_weight, expected, carton_sku))
+        move_plu_mapping(conn, barcode, None, plu)
         conn.commit()
 
 
@@ -154,6 +157,7 @@ def update(barcode, description, brand, plu, supplier_sku, pack_qty, pack_unit,
     from database.audit_context import get_user
     with db_conn() as conn:
         old = conn.execute("SELECT * FROM products WHERE barcode=?", (barcode,)).fetchone()
+        plu = check_plu_free(conn, plu, barcode)
         conn.execute("""
             UPDATE products
             SET description=?, brand=?, plu=?, supplier_sku=?, pack_qty=?, pack_unit=?,
@@ -187,6 +191,8 @@ def update(barcode, description, brand, plu, supplier_sku, pack_qty, pack_unit,
                    ingredients=ingredients, allergens=allergens,
                    country_of_origin=country_of_origin)
         record_changes(conn, 'product', barcode, dict(old) if old else {}, new, get_user())
+        if old:
+            move_plu_mapping(conn, barcode, old['plu'], plu)
         conn.commit()
 
 

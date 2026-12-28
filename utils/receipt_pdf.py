@@ -19,20 +19,16 @@ one command list so the measured height can never drift from what's drawn.
 """
 import logging
 import os
-import sys
 import tempfile
 import uuid
 
+from config.resources import resource_path
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as pdfcanvas
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfbase.ttfonts import TTFont
 
-if getattr(sys, 'frozen', False):
-    _BASE_DIR = os.path.dirname(sys.executable)
-else:
-    _BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 PAGE_WIDTH_MM = 80.0
 MARGIN_MM     = 4.0
@@ -41,7 +37,7 @@ LINE_H_MM     = 4.2
 _FONT = "Sora"
 _FONT_BOLD = "Sora-Bold"
 
-_fonts_dir = os.path.join(_BASE_DIR, 'assets', 'fonts', 'Sora')
+_fonts_dir = resource_path('assets', 'fonts', 'Sora')
 try:
     pdfmetrics.registerFont(TTFont(_FONT, os.path.join(_fonts_dir, 'Sora-Regular.ttf')))
     pdfmetrics.registerFont(TTFont(_FONT_BOLD, os.path.join(_fonts_dir, 'Sora-Bold.ttf')))
