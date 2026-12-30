@@ -53,6 +53,11 @@ def get_stock_on_order(barcode) -> float:
     return po_lines_model.get_on_order_total(barcode)
 
 
+def get_stock_on_order_totals() -> dict:
+    """{barcode: outstanding units on open POs}."""
+    return po_lines_model.get_on_order_totals()
+
+
 def get_volume_sold(barcode) -> dict | None:
     """
     Weight sold in kg for a variable-weight product (last_week, two_weeks,

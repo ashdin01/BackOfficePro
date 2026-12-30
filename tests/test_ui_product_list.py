@@ -64,8 +64,33 @@ class TestCostAndTaxColumns:
         product_list_view.load()
         table = product_list_view.table
         r = _row_for_barcode(table, product_barcode)
-        assert table.item(r, 13).text() == "Active"
-        assert table.item(r, 14).text() in ("✓", "—")
+        assert table.item(r, 14).text() == "Active"
+        assert table.item(r, 15).text() in ("✓", "—")
+
+
+class TestNegativeOnlyAndOnOrder:
+    def test_negative_only_hides_other_products(
+        self, product_list_view, db_conn, product_barcode, gst_free_barcode
+    ):
+        db_conn.execute(
+            "INSERT INTO stock_on_hand (barcode, quantity) VALUES (?, -3) "
+            "ON CONFLICT(barcode) DO UPDATE SET quantity=-3", (product_barcode,))
+        db_conn.commit()
+        product_list_view.chk_negative.setChecked(True)
+        table = product_list_view.table
+        assert [table.item(r, 0).text() for r in range(table.rowCount())] == [product_barcode]
+        product_list_view.chk_negative.setChecked(False)
+        _row_for_barcode(table, gst_free_barcode)
+
+    def test_on_order_column(self, product_list_view, monkeypatch, product_barcode,
+                             gst_free_barcode):
+        monkeypatch.setattr(product_ctrl, "get_stock_on_order_totals",
+                            lambda: {product_barcode: 12.0})
+        product_list_view.load()
+        table = product_list_view.table
+        assert table.horizontalHeaderItem(13).text() == "On Order"
+        assert table.item(_row_for_barcode(table, product_barcode), 13).text() == "12"
+        assert table.item(_row_for_barcode(table, gst_free_barcode), 13).text() == ""
 
 
 class TestGpColumn:

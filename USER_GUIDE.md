@@ -5,24 +5,36 @@
 1. [Overview](#overview)
 2. [Getting Started](#getting-started)
 3. [Navigating the App](#navigating-the-app)
-4. [Home Dashboard](#home-dashboard)
-5. [Products](#products)
-6. [Suppliers](#suppliers)
-7. [Departments](#departments)
-8. [Purchase Orders](#purchase-orders)
-9. [Reports](#reports)
-10. [Stocktake](#stocktake)
-11. [Stock Adjust](#stock-adjust)
-12. [Settings](#settings)
-13. [Backup & Restore](#backup--restore)
-14. [User Roles & Permissions](#user-roles--permissions)
-15. [Keyboard Reference](#keyboard-reference)
+4. [Home Screen](#home-screen)
+5. [Sales Import and Sales Screens](#sales-import-and-sales-screens)
+6. [Products](#products)
+7. [Suppliers](#suppliers)
+8. [Departments and Groups](#departments-and-groups)
+9. [Purchase Orders](#purchase-orders)
+10. [Accounts Receivable](#accounts-receivable)
+11. [Reports](#reports)
+12. [Specials, Bundles and Kits](#specials-bundles-and-kits)
+13. [Notes](#notes)
+14. [Stocktake](#stocktake)
+15. [Stock Adjust](#stock-adjust)
+16. [Phone App and Tills](#phone-app-and-tills)
+17. [Settings](#settings)
+18. [Backup & Restore](#backup--restore)
+19. [User Roles & Permissions](#user-roles--permissions)
+20. [Keyboard Reference](#keyboard-reference)
 
 ---
 
 ## Overview
 
-BackOfficePro is a desktop back-office management system for supermarkets and grocery stores. It manages products, suppliers, departments, purchase orders, stock levels, stocktakes, sales data, and reporting — all stored in a local SQLite database.
+BackOfficePro is the back-office program for the shop. It holds products, suppliers, purchase orders, stock, stocktakes, sales, customer accounts and reports. The data is stored on the computer it runs on, not on a website.
+
+It works with:
+
+- **ATRIA**, the point of sale system, for daily and hourly sales.
+- **RetailPOSPro** tills, which send sales and pick up specials and bundles.
+- **The phone app**, for receiving counts, stocktakes, ordering and market buying.
+- **Microsoft 365**, for emailing purchase orders and the daily sales report.
 
 ---
 
@@ -30,345 +42,408 @@ BackOfficePro is a desktop back-office management system for supermarkets and gr
 
 ### First Launch
 
-On first launch, the app will prompt you to create a 4-digit PIN for the **Admin** account before it opens. Choose a PIN you will remember — this is required every time you log in as Admin.
+The first time it runs, BackOfficePro asks you to create a 4-digit PIN for the **Admin** account. Choose one you will remember.
+
+### Choosing a Store
+
+BackOfficePro keeps each store's data separate. At start-up, pick the store under **Select Store**, then sign in.
+
+An Admin can instead turn on **Sign in directly by username** (Settings → Users). The login screen then lists everyone across all stores and opens the right store once they enter their PIN. Every username must be unique across the stores.
 
 ### Logging In
 
-1. The login screen shows all active user accounts.
-2. Click your name to select it (it will highlight blue).
-3. Type your 4-digit PIN and press **Enter** or click **Login**.
+1. Click your name.
+2. Type your PIN and press **Enter** or click **Login**.
 
-**Lockout:** After 5 incorrect PIN attempts, the account is locked for 30 seconds. Wait for the countdown to expire before trying again.
+After 5 wrong PINs the account is locked for 30 seconds.
 
 ---
 
 ## Navigating the App
 
-The left sidebar lists all main sections. Click a button or use the keyboard shortcuts below (these work whenever focus is **not** inside a text field):
+The sidebar lists the screens. Click one, or press its key when you are not typing in a box.
 
-| Key | Section |
-|-----|---------|
-| `H` | Home |
-| `P` | Products |
-| `S` | Suppliers |
-| `D` | Departments |
-| `O` | Purchase Orders |
-| `R` | Reports |
-| `K` | Stocktake |
-| `A` | Stock Adjust |
-| `Esc` | Home |
+| Menu | Key |
+|------|-----|
+| Home | `H` |
+| Products | `P` |
+| Suppliers | `S` |
+| Departments | `D` |
+| Purchase Orders | `O` |
+| A/Receivable | `V` |
+| Total Sales | `T` |
+| Reports | `R` |
+| Stocktake | `K` |
+| Stock Adjust | `A` |
+| Sales | `L` |
+| Specials | `C` |
+| Bundles | `B` |
+| Kits | `I` |
+| Notes | `N` |
 
-The sidebar also shows your logged-in name and role, a **Lock** button to return to the login screen, backup controls, and a Settings button (Admin/Manager only).
+`Esc` returns to Home. On the Products screen, `N` adds a new product.
 
-**Automatic lock:** after 30 minutes with no mouse or keyboard use, BackOfficePro locks itself and returns to the login screen, the same as pressing **Lock**. Any open dialog is dismissed and other open windows (a purchase order, a product) are hidden. If the same person signs back in they come back exactly as left; if someone else signs in those windows are closed. Anything typed into a dialog that was open and not saved is lost.
+Lower in the sidebar:
+
+- **Settings** (Admin only), and a blue **Update available** button when there is a new version.
+- **Backup Data** and **Restore Backup**, with the time of the last backup. It turns red when the last backup is more than 24 hours old.
+- **POS API**, showing whether tills and the phone app can connect.
+- **Music**, if switched on in Settings.
+- Your name and role, and **Lock**.
+
+**Automatic lock:** after 30 minutes with no mouse or keyboard use, BackOfficePro locks. If the same person signs back in, their windows come back as they left them. If someone else signs in, those windows are closed. Anything typed into an unsaved dialog is lost.
 
 ---
 
-## Home Dashboard
-
-The Home screen gives a live snapshot of the store at a glance.
-
-### System Health
-
-Under the stat cards, **System health** says whether the things that protect and feed the shop are still working. When all is well it's one green line. When something needs attention it lists what, in plain words, worst first. Click **Show all** to see every check.
-
-| Check | Goes amber / red when |
-|-------|-----------------------|
-| **Backup on this PC** | no backup for over a day / over three days |
-| **USB backup** | not copied for 3 days / 7 days, or the last copy failed (only if you've set a USB folder) |
-| **Offsite backup (OneDrive)** | not set up, or not copied for 2 days / 7 days, or the last copy failed |
-| **Sales import** | yesterday's sales aren't in by 9am / are two or more days behind, or the import failed |
-| **Tills** | no sale received from a till for 3 days |
-| **Daily sales email** | none sent for 3 days (only if switched on) |
-| **Disk space** | under 5 GB / under 1 GB free |
-| **Till and mobile connection** | the API isn't running, so tills and the mobile app can't connect |
-
-The daily sales email also carries a short line at the top: "everything is working", or what needs attention. That way a problem reaches you even if nobody looks at the Home screen.
+## Home Screen
 
 ### Stat Cards
 
 | Card | What it shows |
-|------|--------------|
-| **Today's Sales** | Total sales dollars imported for today |
-| **Open Purchase Orders** | Count of POs with DRAFT or SENT status |
-| **Low Stock Items** | Products at or below their reorder point |
-| **Active Products** | Total active products in the database |
+|------|---------------|
+| **Today's Sales** | Sales dollars recorded for today |
+| **Open Purchase Orders** | Orders in Draft or Sent |
+| **Low Stock Items** | Active products whose stock is below their reorder point |
+| **Active Products** | Number of active products |
 
-Cards refresh automatically every 60 seconds.
+### System Health
+
+One green line means everything is working. Otherwise it lists what needs attention, worst first. **Show all** shows every check.
+
+| Check | Goes amber or red when |
+|-------|------------------------|
+| Backup on this PC | no backup for over a day, or over three days |
+| USB backup | not copied for 3 or 7 days, or the last copy failed (only if a USB folder is set) |
+| Offsite backup (OneDrive) | not set up, not copied for 2 or 7 days, or the last copy failed |
+| Sales import | yesterday's sales aren't in by 9am, are two or more days behind, or the import failed |
+| Tills | no sale received from a till for 3 days |
+| Daily sales email | none sent for 3 days (only if switched on) |
+| Disk space | under 5 GB, or under 1 GB free |
+| Till and mobile connection | the connection service isn't running |
 
 ### Weather
 
-The next nine days' forecast sits beside **System health**. Switch it on under **Settings > Weather** with the shop's latitude and longitude and a contact (MET Norway, the free source, requires one with each request). Each day's forecast is saved in the database.
+The next nine days' forecast. Set it up under **Settings → Weather**.
 
-### Import Sales
+### Upcoming Tasks
 
-The **Upcoming Tasks** list has a **Print use-by list** button: a PDF of the use-by items listed there, saved to Downloads and opened ready to print.
+| Reminder | When it shows | Button |
+|----------|---------------|--------|
+| RSA certificate expiring | 30 days before (always listed first) | **Renew →** |
+| Supplier order due today | On the supplier's order days, unless a Draft or Sent order was touched in the last 2 days | **New PO →** |
+| Delivery due | Open orders with a delivery date within 30 days, or past it | **View PO →** |
+| Use-by / best-before | 5 days before the date | **Handled ✓** |
+| Special starting or ending | From the day before it starts, and at its end | **Print & tick off** |
+| Note | 5 days before its action date | **Done ✓** |
 
-The **Import Sales** button, at the bottom of the Home screen, lets you load daily PLU sales files (CSV or PDF) exported from your POS system.
+When you press **Handled ✓**, say what happened (Sold through, Marked down, Written off or Other) and how many units were left.
 
-- Click **⬆ Import Sales** and select one or more files.
-- A flashing amber asterisk (✱) appears next to the label when today's sales have not yet been imported.
-- The status line shows the date of the last import and warns (in orange) if it is more than one day old.
+**Print use-by list** makes a PDF of the use-by items listed, saved to Downloads and opened for printing.
 
-### Quick Navigation
+### Quick Navigation and Import
 
-Buttons at the bottom of the Home screen jump directly to Products, Suppliers, Purchase Orders, and Reports. The keyboard shortcut for each section is shown in the button label (e.g. `[P]`, `[S]`).
+Buttons at the bottom open Products, Suppliers, Purchase Orders and Reports. **Import Sales** is there too.
+
+---
+
+## Sales Import and Sales Screens
+
+### How sales get in
+
+- **Automatically:** each time BackOfficePro opens, it fetches any missing daily and hourly sales from ATRIA for the last week. This needs the login under **Settings → ATRIA Login**.
+- **Daily scheduled task:** see [Daily Report](#daily-report).
+- **By hand:** click **Import Sales** and choose the daily PLU sales CSV files.
+- **From tills:** RetailPOSPro sales arrive as they happen.
+
+Importing sales takes the items sold off stock on hand.
+
+### Unmatched PLUs
+
+If a PLU can't be matched to a product, the sale is recorded but **stock is not adjusted**. To fix it, open **Sales**, find the red barcode in **By Product**, double-click it (or right-click → **Match Item**) and link it to a product or add a new one.
+
+### Sales screen (`L`)
+
+Choose the dates and group. Tabs: **By Product**, **By Day**, **By Sub Group** and **Hourly**. **Export CSV** saves the figures.
+
+The **Hourly** tab shows customers and sales by hour, from ATRIA or RetailPOSPro. You can view one day, averages by weekday, or compare chosen dates, and export to CSV or PDF.
+
+### Total Sales screen (`T`)
+
+POS sales, account invoices and the combined total for a date range.
 
 ---
 
 ## Products
 
-**Access:** All roles.
+The list shows barcode, PLU, description, brand, department, group, supplier, unit, sell price, cost (inc. tax), GP %, tax, stock on hand, stock on order, status, whether it is online, and whether it is on the phone's Order Prep list.
 
-The Products screen lists every product in the database with its barcode, PLU, description, brand, department, supplier, unit, sell price, cost price, stock on hand, and status.
+Staff can view products but not change them.
 
-### Searching
+### Finding products
 
-The search bar at the top filters by barcode, PLU, description, brand, supplier, or department as you type (500 ms debounce). Press `/` to jump back to the search bar at any time. Press **Enter** in the search bar to move focus to the table.
+Type in the search box to search by barcode, PLU, description, brand, supplier or department. `/` jumps to the box, **Enter** moves to the list and **Esc** clears it. Click a column heading to sort.
 
-Press **Esc** in the search bar to clear the search and return to the Home screen.
+- **Show Inactive** includes inactive products. Inactive products that still have stock are always shown, in orange.
+- **Negative Only** lists just the products with stock below zero.
+- **Export CSV** saves what is on screen.
 
-### Show Inactive
-
-Tick **Show Inactive** to include inactive products in the list. Inactive products that still have non-zero stock are always shown (highlighted orange) regardless of this setting.
-
-### Colour Coding
+**On Order** is what is still outstanding on Draft, Sent and Part Received orders. An order that has arrived but has not been received in the app, for example while waiting for the invoice, still shows here.
 
 | Colour | Meaning |
 |--------|---------|
-| Orange row | Inactive product with stock on hand — needs attention |
-| Green barcode text | Temporary barcode (starts with `TEMP-`) — update when the real barcode is available |
-| Green stock number | 4 or more units on hand |
-| Orange stock number | 0–3 units on hand |
-| Red stock number | Negative stock |
+| Orange row | Inactive product with stock |
+| Green barcode | Temporary barcode (`TEMP-`), to be replaced with the real one |
+| Green stock | 4 or more |
+| Orange stock | 0 to under 4 |
+| Red stock | Negative |
 
-### Adding a Product
+Right-click a product to add or remove it from the **Online Shop** or **Order Prep**.
 
-Click **Add Product** or press `N`. Fill in at minimum: barcode (or use the auto-generated TEMP barcode), description, department, sell price, and cost price. Save to add the product to the database.
+### Adding a product
 
-### Editing a Product
+Click **Add Product** or press `N`. Barcode, description and department are required. Set the cost and sell prices, tax rate and supplier details. The reorder point (min) and reorder max drive order suggestions. Tick **Variable Weight** for items sold by weight.
 
-Double-click any row (or select and press **Enter**) to open the edit form. All fields can be updated. Deactivating a product sets its status to INACTIVE; it will still appear if it has stock on hand.
+### Product Detail
 
-### Exporting
+Double-click a product to open it. From here you can:
 
-Click **⬇ Export CSV** to save the currently visible product list to a CSV file.
+- Edit prices, supplier details, reorder levels and flags (**In Stocktake**, **On Reorder**, **Online Shop**, **Order Prep App**, **Warehouse Order**).
+- See **Stock on Hand** and **Stock on Order**, with a breakdown by order.
+- Manage **suppliers** for the product. The **Default** supplier decides which orders it appears on. Each has its own supplier SKU, pack size and unit type.
+- Add **alternate barcodes**.
+- Upload a **product image** and write an online shop description.
+- Fill in **labelling**: shelf life, date type, label size, country of origin, allergens and ingredients.
+- **Print Label**, **Print Large Label** or **Print Edikio Card**.
+- **View Movement History**.
+
+### Selling units (packs, halves and quarters)
+
+A selling unit is another way of selling the same stock, such as a case or 6-pack. Open the main product, choose **Add Selling Unit**, and enter **Units per pack**, the price and any packaging cost. Each sale takes that many off the main product's stock.
+
+For a half or quarter, set **Units per pack** to 0.5 or 0.25. If the part is already a product, enter its barcode or PLU and its details are filled in. Sales of parts and packs count towards the main product in ordering and reports, and margin is worked out from the main product's cost plus packaging.
+
+### Unit Type
+
+**Unit** is what is inside (ea, kg). **Unit Type** is what the pack is called: Carton, Box, Tray, Punnet, Bag, Bin, Bunch, Half-Dec (5) or Dec (10). Set it per supplier, with the pack size.
+
+### Movement and sales history
+
+**View Movement History** has two tabs. **Movements** lists every receipt, sale and adjustment with the balance; double-click a sale or return to see the receipt. **Sales over time** charts sales by day, week or month. Faded bars are unfinished periods or ones with days not imported.
+
+### Merging duplicates
+
+In the duplicate product, choose **Merge into…** and pick the product to keep. Stock and history move across and the old barcode becomes an alternate barcode. A backup is taken first. **A merge cannot be undone.**
+
+### PLU Manager
+
+**Reports → PLU Manager** lists PLUs, duplicates and mismatches between a product's PLU and the one used for imported sales. Saving a PLU on a product updates the sales link for you.
 
 ---
 
 ## Suppliers
 
-**Access:** Admin / Manager only.
+**Admin and Manager only.**
 
-Manage the suppliers your store orders stock from.
+**Add Supplier**, or double-click one to edit. A supplier has:
 
-- **Add Supplier** — opens a form for name, contact details, and email address.
-- **Edit Supplier** — double-click a row to edit.
-- Suppliers are referenced in Products and Purchase Orders.
+- Code, company name, ABN, account number, payment terms and order minimum.
+- Email addresses for orders, admin and accounts, and a sales rep.
+- **Order days**, including first Monday of the month or fortnightly. These create the order reminders on Home.
+- **Delivery days**, used for milk forecasting.
+- **Online Ordering** instructions, for suppliers who don't accept emailed orders.
+- **Sells at the wholesale market** and **Placeholder only** (never sent orders).
+- Bank details (Admin only).
 
 ---
 
-## Departments
+## Departments and Groups
 
-**Access:** Admin / Manager only.
+**Admin and Manager only.**
 
-Departments group products for reporting and organisation. Each department can belong to a **Group** (a higher-level category).
+The screen has two tabs.
 
-- **Add / Edit Department** — name and assign to a group.
-- **Add / Edit Group** — top-level category name.
+**Departments** have a code and a name. **Don't allow negative stock on hand** holds that department's stock at zero instead of letting it go negative. Ticking it **zeroes any existing negatives straight away**, and unticking does not bring them back. If stock is often sold before the invoice is entered, leave it unticked, or stock will be overstated after receiving.
+
+**Groups** sit inside a department. **Track use-by / best-before dates on receipt** asks for a date when receiving that group's products, which feeds the Home reminders.
 
 ---
 
 ## Purchase Orders
 
-**Access:** Admin / Manager only.
+**Admin and Manager only.**
 
-### PO Statuses
+### Order types
+
+| Type | Use |
+|------|-----|
+| **PO** | Normal purchase order |
+| **RO** | Credit or return to a supplier |
+| **IO** | Invoice only |
+
+### Statuses
 
 | Status | Meaning |
 |--------|---------|
-| **DRAFT** | Created but not yet sent to supplier |
-| **SENT** | Order sent to supplier, awaiting delivery |
-| **PARTIAL** | Some items received, others still outstanding |
-| **RECEIVED** | All items received (or PO closed) |
-| **CANCELLED** | Order cancelled |
+| Draft | Not yet sent |
+| Sent | Waiting for delivery |
+| Partial | Some received, some outstanding |
+| Received | All received, not yet closed |
+| Closed | Finished and archived |
+| Cancelled | Cancelled. Removed for good after 24 hours |
+| Reversed | An older reversed order, kept in the Archive |
 
-### Active Orders Tab
+### Creating an order
 
-Shows all DRAFT, SENT, PARTIAL and RECEIVED purchase orders: everything not yet closed or cancelled.
+1. Click **New PO** (`Ctrl+N`) and choose the type and supplier. For a cash purchase, enter the seller's name.
+2. Choose **Recommended PO** or **Blank Order**.
+3. Add lines with **Add Line** (`A`). Scan or type a barcode, or press `F2` to look one up. The product must be linked to that supplier.
+4. **Add Note** (`N`) adds a note line.
 
-An order moves through DRAFT → SENT → PARTIAL or RECEIVED → CLOSED.
+**Recommended PO** includes products below their reorder point (counting what is already on order, and treating negative stock as zero) and products flagged **On Reorder**. For suppliers with delivery days set, Dairy department products in the Milk group are forecast from the last 28 days of sales plus staff use, with a 2-day buffer.
 
-**Actions:**
+The order screen shows sales for each line over the period you choose.
 
-| Button | Shortcut | What it does |
-|--------|----------|-------------|
-| ＋ New PO | `Ctrl+N` | Create a new purchase order |
-| 📋 Open PO | `Ctrl+O` | Open/edit the selected PO |
-| 📦 Receive PO | `Ctrl+R` | Record stock received against a SENT or PARTIAL PO |
-| ✕ Cancel PO | — | Cancel a PO that has had nothing received |
-| ✔ Update PO | `Ctrl+U` | Close a received or partly received PO and move it to the Archive (also on the right-click menu) |
+### Sending
 
-Right-click any row for a context menu with the same options.
+- **Email PO** sends the PDF and marks the order Sent.
+- **Mark as Sent** (`M`) is for orders placed another way.
+- **Export PDF** or **Export CSV** saves a copy.
 
-### Creating a Purchase Order
+You are warned if the total is under the supplier's order minimum, or the supplier orders online. On the PDF, unweighed items and everything in **Fresh** show **TBC** and are left out of the totals.
 
-1. Click **＋ New PO**.
-2. Select the supplier and set an expected delivery date.
-3. Add product lines: search by barcode, PLU, or description; set the ordered quantity and cost price.
-4. Save as **DRAFT**, or save and mark as **SENT** (which will email the PO to the supplier if email is configured).
+### Receiving stock
 
-### Receiving Stock
+1. Select a Sent or Partial order and click **Receive PO** (`Ctrl+R`).
+2. Enter the **supplier invoice number** (required).
+3. Enter **Receiving Now** and cost for each line, or click **Receive All** first. For weighed items, enter the total weight.
+4. Tick **Promo** to receive at a special cost without changing the product's cost price.
+5. Where asked, enter a use-by date.
+6. Add freight, fuel levy, rounding or surcharges with **Add Charge**.
+7. **Confirm Receipt**.
 
-1. Select a SENT or PARTIAL PO and click **📦 Receive PO**.
-2. For each line, enter the quantity actually received.
-3. If all lines are fully received, the PO moves to RECEIVED and stock on hand is updated automatically.
-4. If some lines are short-supplied, the PO moves to PARTIAL.
+Stock is added for whatever you receive, including part deliveries. If a cost has changed you can update the cost price or mark it as a promo price. Counts made on the phone are filled in for you to check.
 
-### Closing a PO
+### Closing
 
-A received or partly received PO stays on the **Active Orders** tab until you close it: right-click it and choose **Close PO**, or press **✔ Update PO** (`Ctrl+U`). Its status becomes CLOSED and it moves to the Archive. If some lines will never arrive, close the PARTIAL PO: you will be shown the outstanding lines and asked for a reason (e.g. "Out of stock", "Discontinued"), which is noted on those lines.
+A Received or Partial order stays on **Active Orders** until you close it: **Update PO** (`Ctrl+U`) or right-click → **Close PO**. If lines will never arrive, you are asked for a reason.
 
-### Archive Tab
+### Cancelling and reversing
 
-Shows all CLOSED and CANCELLED POs. Use the filter dropdown to narrow by status. Double-click to view the PO history (read-only).
+**Cancel PO** works only if nothing has been received. To undo a receipt, close the order, open it in the **Archive** and choose **Reverse PO**. This removes the received stock and returns the order to Sent. It does not undo cost price changes.
 
----
+### Credits and returns
 
-## Part Units (Halves and Quarters)
+Create an **RO** order, mark it Sent, then choose **Close Credit Return** and confirm the quantities. Stock is reduced and this cannot be undone.
 
-To have a half or quarter sell down a whole product, open the **whole** product, add a selling unit, and set **Units per pack** to the fraction (0.5 for a half, 0.25 for a quarter). If the part is already a product, type its barcode or PLU and its name and price are filled in. Each sale of it then takes that fraction off the whole product's stock and counts that fraction in its sales history.
+### Archive
 
----
-
-Sales of a part or pack count towards the whole product on the order screen, in the milk order suggestions and in the supplier sales report. The product list, GP report and Product Detail work out the part's margin from its share of the whole product's cost plus packaging, using the selling unit's price.
-
----
-
-## Daily Sales Report
-
-BackOfficePro can email a one-page PDF of yesterday's trading: sales inc. and ex. GST, GST collected, average margin, customers, average spend, sales by department and the top products.
-
-1. Open **Settings → Daily Report**.
-2. Enter the address to send it to, tick **Email yesterday's sales report automatically** and click **Save**. It uses the Microsoft 365 email already set up under Purchase Orders.
-3. Use **Send test now** to check it arrives.
-4. On the shop PC, click **Schedule on this PC** once. That adds a Windows scheduled task for 6:30am, after the 6am ATRIA import. The PC must be on and signed in.
-
-The 6:30am task also imports the ATRIA sales if the 6am import didn't run, even with the email switched off. After installing a new version of BackOfficePro, open it and log in once: the task is moved to the new version automatically.
-
-Each day's report is sent once. If there are no sales imported by the time the task runs, a short email says so instead. Margin is worked out only on products that have a cost price, at today's cost.
+Closed, cancelled and reversed orders. Filter or search by supplier, and double-click to view. You can export the order as CSV or PDF.
 
 ---
 
-## Product Sales History
+## Accounts Receivable
 
-In Product Detail, click **📋 View Movement History** and open the **Sales over time** tab. It charts what the product sold by day, week or month over 3, 6, 12 months or all time. Pack sizes count as their single units and weighed products are shown in kg. Faded bars are periods that are unfinished or have days with no sales imported.
+**Admin and Manager only.** Menu: **A/Receivable**.
 
-On the **Movements** tab, imported sales are listed under the date they sold.
+- **Customers:** code, name, contact details, payment terms and credit limit.
+- **New Invoice:** choose the customer and add lines, with discount and GST. Invoices can be saved as PDF.
+- **Record Payment:** EFT, cash, cheque or other, with a reference.
+- **Credit Note:** against an invoice, with a reason.
+- **Aged Debtors:** amounts owing by age, and customer statements.
+- **Reconcile:** import your bank's CSV file, set which column is which (the setup can be saved), then match transactions to invoices.
+
+Invoice statuses are Draft, Sent, Partial, Paid, Overdue and Void.
 
 ---
 
 ## Reports
 
-**Access:** All roles.
+Choose a report to open it in its own window. Most can be exported to CSV.
 
-The Reports screen is divided into tabs:
+| Report | Shows |
+|--------|-------|
+| Sales (POS) | Daily sales by product and date |
+| GST / BAS | GST collected and paid, with a BAS summary |
+| Gross Profit | GP by product or department, with low-margin filters |
+| Stock Valuation | Stock value at cost and sell price, by department |
+| Reorder | Products below their reorder point, with estimated cost |
+| Movement History | Every stock movement |
+| Top Sellers | Best sellers by sales, units or weight |
+| Supplier Sales | Sales by supplier and product |
+| Write-Offs | Stock written off, by item and type |
+| Weight Variance | Weight received against weight sold. Use a month or more |
+| Liquor Tracking | Opening stock, in, out and closing stock |
+| Aged Debtors | Customer balances by age |
+| PLU Manager | PLU links and conflicts |
 
-| Tab | Contents |
-|-----|---------|
-| **📈 Sales** | Daily/weekly/monthly sales totals from imported PLU data |
-| **🧾 GST / BAS** | GST collected, suitable for BAS reporting |
-| **⚠ Reorder** | Products at or below their reorder point |
-| **💰 Stock Valuation** | Total stock value at cost and sell price |
-| **📊 Gross Profit** | GP% by product or department |
-| **📋 Movement History** | Stock movements (receipts, adjustments, write-offs) |
-| **🏪 Supplier Sales** | Sales by supplier |
-| **🗑 Write-Offs** | Stock written off (expired, damaged, etc.) |
+---
 
-Most reports have date-range filters and can be exported to CSV.
+## Specials, Bundles and Kits
+
+**Admin and Manager only.**
+
+### Specials
+
+A sale price on chosen products from a first day to a last day, both included. Normal prices are not changed.
+
+1. **Specials → Add Special**, then enter a name and the dates.
+2. Add products by barcode or with **Add products…**.
+3. Type each special price, or enter a **% off** and **Apply to all**. Check the warnings for products below cost.
+4. **Start sheet** lists prices to enter in ATRIA, **Sale tickets** prints tickets and **End sheet** lists prices to change back.
+
+BackOfficePro does not change ATRIA; change it by hand when Home reminds you. RetailPOSPro tills pick specials up at their next sync and start and stop them by date. A product cannot be in two specials with overlapping dates.
+
+### Bundles (multi-buys)
+
+For "any 3 for $10", set **Required Qty** 3 and **Bundle Price** 10, then add the eligible products. Tick **Only between these dates** to limit the offer.
+
+### Kits
+
+A kit, such as a hamper, is a normal product made from other products.
+
+1. Choose **New Kit**, pick the kit product and **Add Component** for each item.
+2. **Build** moves stock from the components into the kit.
+3. **Break down** returns unsold kits to component stock.
 
 ---
 
 ## Notes
 
-**Notes** in the menu (hotkey **N**) holds reminders, each with a description and an action date, such as "add Easter trading hours to Google Maps". A note appears under **Upcoming Tasks** on the Home screen 5 days before its action date, and stays there, marked overdue after that date, until you press **Done ✓**. Notes are not included on the printed use-by list.
+Reminders with a description and an action date. A note appears under Upcoming Tasks 5 days before its date and stays until you press **Done ✓**. Tick **Show done** to see finished ones.
 
-## Specials, Bundles and Kits
-
-These three sit together in the menu (hotkeys **C**, **B**, **I**).
-
-### Specials
-
-A special is a sale price on chosen products from a first day to a last day, both included. The normal price is not changed.
-
-1. **Specials → + Add Special**, then enter a name and the two dates.
-2. Add products by barcode or with **+ Add products…** (filter by group, **Tick all shown**).
-3. Type each special price, or enter a **% off** and **Apply to all**. The margin column turns red below cost.
-4. **Start sheet** lists the prices to enter in ATRIA, **Sale tickets** prints the tickets, **End sheet** lists the prices to change back.
-
-RetailPOSPro tills pick specials up at their next sync and start and stop them by date, even while offline.
-
-A product cannot be in two specials with overlapping dates. BackOfficePro does not change ATRIA itself: the Home screen reminds you from the day before a special starts, and on its last day, until you tick it off.
-
-### Bundles (multi-buys)
-
-For "any 3 for $10": set **Required Qty** 3, **Bundle Price** 10, and add the products. Tick **Only between these dates** to limit the offer. An out-of-date bundle stops being sent to the tills at their next sync.
-
-### Kits
-
-See **Kits** in the menu to define a hamper's components and build or break down batches.
+---
 
 ## Stocktake
 
-**Access:** Admin / Manager only.
+**Admin and Manager only.**
 
-Stocktakes compare counted quantities against the system's stock on hand and produce a variance report.
+### Start a session
 
-### Creating a Session
+**New Session**, give it a label, and count all departments, one department or group, or one supplier's products.
 
-1. Go to **Stocktake** and click **New Stocktake**.
-2. Give the session a name (e.g. "Full stocktake April 2026") and save.
-3. Open the session to start counting.
+### Count
 
-### Counting Stock
+- Scan or type a barcode and press **Enter**. Set **Qty** for more than one. Scans add up.
+- **Import CSV:** columns `barcode` (or `ean`, `code`, `upc`) and `qty` (or `quantity`, `count`, `counted`).
+- **Import SQLite:** a `.db` or `.sqlite` file with barcode and quantity columns.
+- Count on the phone app.
 
-Within a session you can add counted quantities in three ways:
+Use **Edit Count** or **Remove Line** to fix mistakes.
 
-**Manual scan / entry**
-- Type or scan a barcode into the scan bar and press **Enter**.
-- Adjust the **Qty** spinner if counting more than 1 at a time.
-- Each scan adds to the running total for that barcode.
+### Check and apply
 
-**Import CSV**
-- Click **📂 Import CSV** and select a file.
-- Required columns: `barcode` (also accepts `ean`, `code`, or `upc`) and `qty` (also accepts `quantity`, `count`, or `counted`).
-- Quantities are added to any counts already entered.
-
-**Import SQLite**
-- Click **🗄 Import SQLite** and select a `.db` or `.sqlite` file.
-- The import will auto-detect tables containing barcode and quantity columns.
-
-### Finalising a Stocktake
-
-Once all counting is complete, click **Finalise**. The app will:
-1. Compare counted quantities to the current stock on hand.
-2. Show a **Variance Report** listing over/under counts for each product.
-3. Give you the option to **Apply** the variances — this updates stock on hand to match the counted quantities.
+Open **Variance Report** to see shortages, surpluses and items not counted. **Apply & Close Session** sets stock to the counted figures. Products not counted keep their current stock. **This cannot be undone.**
 
 ---
 
 ## Stock Adjust
 
-**Access:** Admin / Manager only. Staff cannot access this section.
+**Admin and Manager only.** For one-off corrections.
 
-Use Stock Adjust to manually correct individual product stock levels outside of a full stocktake. This is useful for one-off adjustments such as damaged goods or invoice corrections.
-
-### Making an Adjustment
-
-1. Search for a product by barcode, PLU, or description.
-2. Select it from the results table.
-3. Enter the adjustment quantity (positive to add stock, negative to remove).
-4. Select a **reason code**:
+1. Search for the product and select it.
+2. Enter the quantity: positive to add, negative to remove.
+3. Choose a reason code (`F2` to browse).
+4. Add a reference or note if useful, then **Apply Adjustment**.
 
 | Code | Reason |
 |------|--------|
@@ -378,222 +453,189 @@ Use Stock Adjust to manually correct individual product stock levels outside of 
 | IE | Invoice Error |
 | SE | Stocktake Error |
 | DG | Damaged Goods |
-| CI | Consumed Instore (Staff feeding/meals) |
+| CI | Consumed Instore (staff feeding and meals) |
 | SA | Stock Adjust Error |
 | MV | Manufacturing variances |
 
-5. Confirm the adjustment. The change is recorded in the movement history.
-
 ---
 
-## Unit Type (carton, tray, bin, bag, dec)
+## Phone App and Tills
 
-What a pack is called, separate from what is inside it (**Unit**). Choose **-** (none), **Carton**, **Box**, **Tray**, **Punnet**, **Bag**, **Bin**, **Bunch**, **Half-Dec (5)** or **Dec (10)** per supplier under Product Detail → Supplier details, with the pack size (e.g. Tray × 12 ea, Bin × 300 kg). Dec and Half-Dec fill in the size.
+The phone app and tills connect to BackOfficePro using the key under **Settings → Stocktake / API**.
 
-- **New order lines** take the supplier's setting. In **Add Line** you can change it for that order, and type either the price per pack or the unit cost.
-- **On the order screen and PDF** the columns read Pack Qty, Unit, Unit Type (e.g. 20, kg, Bag). Order Qty is the number of packs and Price is per pack. On the screen a variable weight line shows no price or line total until it is weighed. On the **PDF sent to the supplier**, every item in the **Fresh** department, and any unweighed item, has a blank price and **TBC** as its line total; such lines are left out of the totals.
-- **Receiving** a kg item asks for the actual weight once. The cost box starts at the product's current cost: check it against the order.
+**Receiving:** count a delivery on the phone. The counts fill in the Receive screen on the PC, where you check and confirm them. Nothing changes stock until then.
 
----
+**Stocktake:** count into a session from the phone.
 
-## Warehouse Order (mobile)
+**Order Prep:** tick products for Order Prep, then prepare an order on the phone. It becomes a draft order to review on the PC.
 
-A warehouse-to-shop transfer order prepared on the phone. It is **not** a purchase order and nothing is stored in BackOfficePro.
+### Warehouse Order
 
-1. In **Product Detail**, set **Warehouse Order** to *Yes* for each product that can be transferred.
-2. On the phone, open **Warehouse Order**, tap **Scan**, and scan items. Rescanning an item (e.g. from the second shop location) adds to its quantity; tap a row to correct the total.
-3. Tap **Confirm order & send**. A CSV and a print-friendly PDF (Barcode, Product Description, Order Qty) are saved to the **Downloads** folder of the PC running the API.
+A warehouse-to-shop transfer list. It is not a purchase order and nothing is stored in BackOfficePro.
 
-To save them somewhere else, set the `warehouse_order_output_dir` setting.
+1. In Product Detail, set **Warehouse Order** for each product that can be transferred.
+2. On the phone, open **Warehouse Order**, scan items and tap a row to correct a total.
+3. **Confirm order & send**. A CSV and PDF are saved to the Downloads folder of the PC.
 
----
+### Market Buying
 
-## Market Buying (mobile)
+Enter wholesale market invoices on the phone. Stock, cost and sell price update as each invoice arrives.
 
-Enter wholesale market invoices on the phone. Stock, cost price and sell price update in BackOfficePro as each invoice arrives.
+**Before the first trip:** tick **Sells at the wholesale market** on each regular seller (others are entered as Cash Purchase), check weighed items have the unit **kg**, and open Market Buying on the phone at the shop so it has the lists offline.
 
-**Before the first trip**
+**Shopping list:** on the phone, **Make shopping list** and set cartons for each item. It shows what each sold in the last 7 days. Mark unavailable items **Not buying**. **Confirm & send** names anything unbought and clears the list.
 
-1. Tick **Sells at the wholesale market** on each regular seller (Suppliers). Anyone else is entered as **Cash Purchase** with their name.
-2. Check that items bought by weight have the unit **kg**; everything else is counted in units.
-3. Open **Market Buying** on the phone at the shop, so it can save the product and seller list for use without signal.
+**Send orders:** splits items by default supplier into draft purchase orders to review and send on the PC. Items with no supplier, or a placeholder supplier, stay as "buy at market".
 
-**In the shop: the shopping list**
+**At the market:**
 
-On the **Shopping list** tab, tap **Make shopping list** and set the number of cartons for each item. Every product ticked for Order Prep is offered; search finds any other. As invoices are finished, items move from *Still to buy* to *Bought*. Mark anything unavailable **Not buying**. **Confirm & send** names whatever is still unbought, then clears the list: nothing carries over.
+1. **New invoice**: seller, invoice number and total. An open order for that seller fills in the lines.
+2. Add each item with cartons, carton size and carton price (ex GST), and adjust the sell price if needed.
+3. Add deposits, delivery or rounding as charges.
+4. **Finish invoice** when the total matches, or give a reason.
+5. After the last invoice, **Confirm & send**. A PDF of changed prices is saved on the PC.
 
-**The afternoon before: send orders**
-
-On the Shopping list tab tap **Send orders**. Items are split by their default supplier; you can move one for the day. Each supplier gets a **draft** purchase order to review and send on the PC. Items with no supplier, or a supplier ticked **Placeholder only**, stay as "buy at market". Sending again updates the drafts; anything already marked Sent is not ordered twice.
-
-Items are listed by product group (A–Z) and then by name; anything without a group comes last.
-
-The list shows what each item sold in the 7 days before today (kg for weighed items, otherwise a count), with the date range. Figures are as of the last time the phone reached the PC.
-
-When you pick a seller with an open order on an invoice, its lines are filled in. Remove what was not supplied and add anything else. **Finish invoice** receives that order and treats it as finished.
-
-**At the market**
-
-1. **New invoice**: choose the seller, enter the invoice number and total.
-2. **Add item** for each line (your list is offered first): cartons, carton size, carton price (ex GST). The cost, current price and mark-up are shown; change **New sell** or **Mark-up %** if needed.
-3. Add crate deposits, delivery or rounding with **Add charge**.
-4. **Finish invoice** once the entered total matches. A mismatch needs a reason.
-5. After the last invoice, tap **Confirm & send**. A PDF of changed sell prices is saved to the **Downloads** folder of the PC running the API.
-
-Invoices wait on the phone until it can reach the PC, then send by themselves. Each appears as a purchase order under the seller, with status **Received**, on the **Active Orders** tab. Check it there, then close it (right-click, or `Ctrl+U`) to move it to the Archive. An item that is not yet a product is listed as a note on the order; its stock and price are not added.
+Invoices wait on the phone until it can reach the PC. They appear as **Received** orders to check and close. Items that are not yet products are listed as notes, with no stock or price added.
 
 ---
 
 ## Settings
 
-**Access:** Admin / Manager only.
+**Admin only.** Click **Settings** in the sidebar.
 
-Open Settings from the **⚙ Settings** button in the sidebar.
+| Screen | What it sets |
+|--------|--------------|
+| Store Details | Name, manager, address, phone, ABN and accounts, purchasing and contact emails |
+| Users | Add, edit and deactivate users, reset PINs (4–8 digits), RSA certificates and expiry |
+| Purchase Orders | Microsoft 365 email and the PO PDF folder |
+| Backup | USB and offsite folders |
+| Daily Report | The daily sales email and scheduled import |
+| Stocktake / API | Key for the phone app and tills |
+| Tax Rates | Default GST rate |
+| Label Printing | Label sizes and printers |
+| Scale Labels | How weigh-and-label barcodes are read |
+| ATRIA Login | Login used to fetch sales |
+| Updates | Install a new version, or go back |
+| Weather | Location for the forecast |
+| Music | Music by time of day |
 
-### Store Details
+### Email (Purchase Orders)
 
-| Field | Description |
-|-------|-------------|
-| Store Name | Displayed on the Home dashboard and on purchase orders |
-| Store Manager | Name of the store manager |
-| Address | Store street address |
-| Phone | Contact phone number |
-| ABN | Australian Business Number |
+Enter the **Client ID**, **Tenant ID**, **Client Secret** and **From Address** from your Microsoft 365 app registration (it needs `Mail.Send`), then **Test Connection**. PDFs are saved to `Documents/BackOfficePro/PurchaseOrders` unless you choose another folder.
 
-### Email Addresses
+### Daily Report
 
-| Field | Description |
-|-------|-------------|
-| Accounts | Receives invoices from suppliers |
-| Purchasing | Sends purchase orders to suppliers |
-| Contact | General enquiries |
+A PDF of yesterday's sales, GST, margin, customers, departments and top products.
 
-### PO PDF Folder
+1. Enter the address, tick **Email yesterday's sales report automatically** and **Save**.
+2. **Preview PDF** or **Send test now** to check it.
+3. On the shop PC, set the time and click **Schedule on this PC** once. The PC must be on and signed in. BackOfficePro does not need to be open.
 
-Override the default save location for purchase order PDFs. Leave blank to use `Documents/BackOfficePro/PurchaseOrders`.
-
-### Microsoft Graph (Email)
-
-BackOfficePro can send purchase orders and backup files by email via Microsoft 365. To enable this, enter the credentials from an Azure App Registration:
-
-| Field | Description |
-|-------|-------------|
-| Client ID | Azure App Registration Client ID |
-| Tenant ID | Azure Directory (Tenant) ID |
-| Client Secret | Azure App Client Secret value |
-| From Address | The Microsoft 365 address emails are sent from |
-
-Contact your IT administrator or Microsoft 365 admin to obtain these values.
+The task also imports ATRIA sales if they haven't come in. Each day's report is sent once.
 
 ### ATRIA Login
 
-**Settings → ATRIA Login** holds the username and password BackOfficePro uses to fetch your daily sales from ATRIA. They are stored in Windows Credential Manager, not in your database, so they are **not in your backups** and a replacement computer needs them entered again. Keep a copy somewhere safe.
+The username and password are stored in Windows Credential Manager, not the database, so **they are not in your backups**. Keep a copy somewhere safe. Use **Test Login** to check them. Leave the password blank to keep the saved one.
 
-Type the username and password and click **Save**. Click **Test Login** to try them against ATRIA for real before relying on them. To change only the username, leave the password blank and the saved one is kept. If Windows can't store the login, nothing is saved and the screen says so.
+### Scale Labels
+
+Set the barcode's leading digits, where the PLU and value sit, and whether the value is weight or price. Test with a real label. Enter the same layout in RetailPOSPro.
+
+### Weather
+
+Enter latitude, longitude and a contact (a website or email, which MET Norway requires and receives). Clear all three to switch it off.
+
+### Music
+
+Assign a music folder to each time of day and choose the audio output. Only play music the shop is licensed for.
 
 ### Updates
 
-BackOfficePro installs from a normal setup program (`BackOfficePro-Setup-x.y.z.exe`, from the GitHub releases page). It installs just for you, with no administrator password, and your data is kept somewhere else, so installing, updating or uninstalling never touches it.
+Install BackOfficePro with `BackOfficePro-Setup-x.y.z.exe` from the releases page. It needs no administrator password, and your data is kept separately. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
 
-When a new version is out, a blue **Update available** button appears in the sidebar (admins only). Click it, or open **Settings → Updates**, read what's new and click **Update Now**. BackOfficePro backs up every store's data, downloads the update, checks it hasn't been damaged, closes, installs and reopens by itself. It takes about a minute, and the tills and mobile app lose their connection for that time. Nothing ever updates without you clicking.
+When **Update available** appears, open it and click **Update Now**. Data is backed up, then the app closes, installs and reopens. Tills and phones lose connection for about a minute. Nothing updates without you clicking.
 
-**Go back:** after an update, **Settings → Updates** offers **Go back to** the previous version. If the update changed your database, going back puts the data back as it was just before the update, so anything entered since is lost. The screen says so, and a copy of the current data is kept first. If the update did not change your data, nothing is lost.
+**Go back to** the previous version from the same screen. If the update changed the database, going back restores the data from just before the update, so **anything entered since is lost**. A copy of the current data is kept first.
 
-The first time Windows runs the setup program it may say "Windows protected your PC". Click **More info**, then **Run anyway**.
-
-### Backup folders
-
-Every time you close the app, a backup is saved to `BackOfficeBackups` in your home folder (the second store saves to its own folder inside it). Daily, weekly and monthly copies are kept and older ones are removed automatically.
-
-You can add two more copies in **Settings → Backup**, set separately for each store:
-
-- **Also back up to** — a USB stick or external drive. Protects against the computer failing.
-- **Offsite folder** — a folder inside OneDrive. OneDrive uploads it by itself, which protects against theft or fire. Don't share this folder.
-
-Both include product images.
-
-The USB copy is also written after each sales import, automatic or manual, so the drive holds yesterday's sales without the app having to be closed. The drive must be plugged in. If it isn't, the copy is made the next time an import check runs with it in (when the app opens, or the 6:30am task).
-
-To restore, click **Restore Backup** and pick a `supermarket_….db` file from any of these folders. Product images missing from the computer are put back from the `images` folder beside it. A backup from the other store is refused.
+---
 
 ## Backup & Restore
 
-Protecting your data is critical. BackOfficePro provides three layers of backup.
+### Automatic backups
 
-### Automatic Backup on Close
+A backup is made when you close the app, and while it stays open whenever the newest is more than 24 hours old. It goes to `BackOfficeBackups` in your home folder, with a subfolder for the second store. Older copies are thinned to daily, weekly and monthly ones.
 
-Every time you close the app, a backup is silently saved. See **Backup folders** for where it goes and how to restore it.
+Add two more copies under **Settings → Backup**, for each store:
 
-### Manual Backup
+- **Also back up to:** a USB or external drive. It is also updated after sales imports.
+- **Offsite folder:** a folder inside OneDrive, which uploads it. Don't share this folder.
 
-Click **💾 Backup Data** in the sidebar at any time. A file-save dialog opens, defaulting to `~/BackOfficeBackups/` with a timestamped filename. Click Save to create the backup immediately.
+Both include product images.
 
-The sidebar shows the date and time of the most recent backup.
+### Back up now
 
-### Restoring a Backup
+Click **Backup Data** and choose where to save.
 
-Click **⟳ Restore Backup** in the sidebar.
+### Restore
 
-1. Select the `.db` backup file to restore.
-2. The app validates that the file is a valid BackOfficePro database.
-3. You will be asked to confirm — the restore will **replace all current data**.
-4. Before replacing, the current database is automatically backed up as a safety copy (named `supermarket_PRE_RESTORE_<timestamp>.db`).
-5. After the restore completes, **restart the app** for changes to take effect.
+1. Click **Restore Backup** and pick a `supermarket_….db` file.
+2. Confirm. **This replaces all current data.** A safety copy (`supermarket_PRE_RESTORE_…`) is saved first.
+3. Restart the app.
 
-> **Warning:** Restoring a backup overwrites all current data. Only restore if you are certain the backup file is correct.
+Missing product images are restored from the `images` folder beside the file. A backup from the other store is refused.
 
 ---
 
 ## User Roles & Permissions
 
-| Section | ADMIN / MANAGER | STAFF |
-|---------|:--------------:|:-----:|
-| Home | Yes | Yes |
-| Products | Yes | Yes |
-| Suppliers | Yes | No |
-| Departments | Yes | No |
-| Purchase Orders | Yes | No |
-| Reports | Yes | Yes |
-| Stocktake | Yes | No |
-| Stock Adjust | Yes | No |
-| Settings | Yes (Admin only) | No |
-| Backup / Restore | Yes | Yes |
-
-Disabled sections appear greyed out in the sidebar with the tooltip "Admin access required".
+| Screen | Admin | Manager | Staff |
+|--------|:-----:|:-------:|:-----:|
+| Home, Products (view), Sales, Reports | Yes | Yes | Yes |
+| Changing products | Yes | Yes | No |
+| Suppliers, Departments, Purchase Orders | Yes | Yes | No |
+| A/Receivable, Total Sales | Yes | Yes | No |
+| Stocktake, Stock Adjust | Yes | Yes | No |
+| Specials, Bundles, Kits, Notes | Yes | Yes | No |
+| Backup and Restore | Yes | Yes | Yes |
+| Settings and Updates | Yes | No | No |
 
 ---
 
 ## Keyboard Reference
 
-### Global (when not typing in a field)
+Menu keys are listed under [Navigating the App](#navigating-the-app).
+
+### Products
 
 | Key | Action |
 |-----|--------|
-| `H` | Go to Home |
-| `P` | Go to Products |
-| `S` | Go to Suppliers |
-| `D` | Go to Departments |
-| `O` | Go to Purchase Orders |
-| `R` | Go to Reports |
-| `K` | Go to Stocktake |
-| `A` | Go to Stock Adjust |
-| `Esc` | Go to Home |
+| `/` | Search box |
+| `N` | New product |
+| `Enter` or double-click | Open product |
+| `Esc` (in search) | Clear and go Home |
 
-### Products Screen
+### Purchase Orders list
 
 | Key | Action |
 |-----|--------|
-| `/` | Focus search bar |
-| `N` | Add new product |
-| `Esc` (in search) | Clear search, go to Home |
-| Double-click row | Edit product |
+| `Ctrl+N` | New order |
+| `Ctrl+O` or `Enter` | Open |
+| `Ctrl+R` | Receive |
+| `Ctrl+U` | Close and archive |
 
-### Purchase Orders Screen
+### Order screen
 
 | Key | Action |
 |-----|--------|
-| `Ctrl+N` | New purchase order |
-| `Ctrl+O` | Open selected PO |
-| `Ctrl+R` | Receive selected PO |
-| `Ctrl+U` | Update PARTIAL PO to Received |
-| `Enter` | Open selected PO |
+| `A` | Add line |
+| `N` | Add note |
+| `M` | Mark as sent |
+| `R` | Reload recommendations |
+| `E` | Export CSV |
+| `C` | Cancel order |
+| `Delete` | Remove line |
+| `Esc` | Close |
+
+### Most dialogs
+
+`Ctrl+S` saves and `Esc` cancels.

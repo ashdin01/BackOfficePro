@@ -226,6 +226,21 @@ def get_on_order_units(barcodes) -> dict:
         return result
 
 
+def get_on_order_totals() -> dict:
+    """{barcode: outstanding units} across open POs, for every product that has
+    any. Same statuses as get_on_order_total/get_on_order_detail."""
+    with db_conn() as conn:
+        rows = conn.execute(
+            f"SELECT pl.barcode, SUM({_OUTSTANDING_UNITS}) AS units "
+            "FROM po_lines pl "
+            "JOIN purchase_orders po ON po.id = pl.po_id "
+            "WHERE po.status IN ('DRAFT','SENT','PARTIAL') "
+            f"AND {_OUTSTANDING_UNITS} > 0 "
+            "GROUP BY pl.barcode"
+        ).fetchall()
+        return {r['barcode']: float(r['units']) for r in rows}
+
+
 def get_on_order_total(barcode) -> int:
     """Returns total outstanding units across open POs for a single barcode."""
     with db_conn() as conn:
