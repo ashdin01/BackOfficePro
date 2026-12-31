@@ -12,18 +12,19 @@ def get_reorder_candidates(supplier_id) -> list:
     """
     with db_conn() as conn:
         rows = conn.execute("""
-            SELECT p.barcode, p.description, p.reorder_point,
-                   COALESCE(p.reorder_max, 0) AS reorder_max,
+            SELECT p.barcode, p.description, COALESCE(sn.min_qty, p.reorder_point) AS reorder_point,
+                   COALESCE(sn.max_qty, p.reorder_max, 0) AS reorder_max,
                    p.cost_price, COALESCE(s.quantity, 0) AS on_hand,
                    COALESCE(p.pack_qty, 1) AS pack_qty,
                    COALESCE(p.pack_unit, 'EA') AS pack_unit,
                    p.supplier_sku
             FROM products p
             LEFT JOIN stock_on_hand s ON p.barcode = s.barcode
+            LEFT JOIN season_now sn ON sn.barcode = p.barcode
             WHERE p.supplier_id = ?
               AND p.active = 1
-              AND COALESCE(s.quantity, 0) < p.reorder_point
-              AND p.reorder_point > 0
+              AND COALESCE(s.quantity, 0) < COALESCE(sn.min_qty, p.reorder_point)
+              AND COALESCE(sn.min_qty, p.reorder_point) > 0
             ORDER BY p.description
         """, (supplier_id,)).fetchall()
         return [dict(r) for r in rows]
@@ -33,14 +34,15 @@ def get_auto_reorder_items(supplier_id) -> list:
     """Products flagged auto_reorder = 1 for this supplier."""
     with db_conn() as conn:
         return [dict(r) for r in conn.execute("""
-            SELECT p.barcode, p.description, p.reorder_point,
-                   COALESCE(p.reorder_max, 0) AS reorder_max,
+            SELECT p.barcode, p.description, COALESCE(sn.min_qty, p.reorder_point) AS reorder_point,
+                   COALESCE(sn.max_qty, p.reorder_max, 0) AS reorder_max,
                    p.cost_price, COALESCE(s.quantity, 0) AS on_hand,
                    COALESCE(p.pack_qty, 1) AS pack_qty,
                    COALESCE(p.pack_unit, 'EA') AS pack_unit,
                    p.supplier_sku
             FROM products p
             LEFT JOIN stock_on_hand s ON p.barcode = s.barcode
+            LEFT JOIN season_now sn ON sn.barcode = p.barcode
             WHERE p.supplier_id = ? AND p.auto_reorder = 1 AND p.active = 1
             ORDER BY p.description
         """, (supplier_id,)).fetchall()]
@@ -124,7 +126,7 @@ def get_order_prep_items(supplier_id) -> list:
     with db_conn() as conn:
         rows = conn.execute("""
             SELECT p.barcode, p.description, p.unit,
-                   p.reorder_point, COALESCE(p.reorder_max, 0) AS reorder_max,
+                   COALESCE(sn.min_qty, p.reorder_point) AS reorder_point, COALESCE(sn.max_qty, p.reorder_max, 0) AS reorder_max,
                    COALESCE(p.cost_price, 0.0) AS cost_price,
                    COALESCE(soh.quantity, 0) AS on_hand,
                    COALESCE(ps.pack_qty, p.pack_qty, 1) AS pack_qty,
@@ -132,6 +134,7 @@ def get_order_prep_items(supplier_id) -> list:
             FROM products p
             JOIN product_suppliers ps ON p.barcode = ps.barcode AND ps.supplier_id = ?
             LEFT JOIN stock_on_hand soh ON p.barcode = soh.barcode
+            LEFT JOIN season_now sn ON sn.barcode = p.barcode
             WHERE p.active = 1 AND p.order_prep_include = 1
             ORDER BY p.description
         """, (supplier_id,)).fetchall()
@@ -152,11 +155,12 @@ def get_milk_products(supplier_id) -> list:
                    COALESCE(p.pack_unit, 'EA') AS pack_unit,
                    COALESCE(soh.quantity, 0)   AS on_hand,
                    p.supplier_sku,
-                   COALESCE(p.reorder_point, 0) AS reorder_point
+                   COALESCE(sn.min_qty, p.reorder_point, 0) AS reorder_point
             FROM products p
             JOIN product_groups  pg  ON p.group_id       = pg.id
             JOIN departments     d   ON pg.department_id = d.id
             LEFT JOIN stock_on_hand soh ON p.barcode     = soh.barcode
+            LEFT JOIN season_now sn ON sn.barcode = p.barcode
             WHERE p.supplier_id = ?
               AND p.active = 1
               AND UPPER(d.name)  = 'DAIRY'

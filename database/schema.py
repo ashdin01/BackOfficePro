@@ -1,3 +1,38 @@
+# Seasonal Min/Max, shared with migrate_v96.
+SEASON_TABLES = ("""
+CREATE TABLE IF NOT EXISTS seasons (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    name     TEXT NOT NULL,
+    start_md TEXT NOT NULL,
+    end_md   TEXT NOT NULL,
+    active   INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1))
+)""", """
+CREATE TABLE IF NOT EXISTS season_levels (
+    season_id INTEGER NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+    barcode   TEXT    NOT NULL REFERENCES products(barcode) ON DELETE CASCADE,
+    min_qty   REAL    NOT NULL DEFAULT 0 CHECK (min_qty >= 0),
+    max_qty   REAL    NOT NULL DEFAULT 0 CHECK (max_qty >= 0),
+    UNIQUE (season_id, barcode)
+)""")
+
+# Today's seasonal Min/Max per product. Dates repeat every year as 'MM-DD', and a
+# season may run over New Year. Where seasons overlap, the higher levels win.
+# {today} is an SQL expression so that tests can fix the date.
+SEASON_NOW_VIEW = """
+CREATE VIEW IF NOT EXISTS season_now AS
+SELECT l.barcode,
+       MAX(l.min_qty) AS min_qty,
+       MAX(l.max_qty) AS max_qty,
+       GROUP_CONCAT(s.name, ', ') AS season_name
+FROM season_levels l
+JOIN seasons s ON s.id = l.season_id
+WHERE s.active = 1
+  AND CASE WHEN s.start_md <= s.end_md
+           THEN {today} BETWEEN s.start_md AND s.end_md
+           ELSE {today} >= s.start_md OR {today} <= s.end_md END
+GROUP BY l.barcode
+"""
+
 SCHEMA = """
 PRAGMA foreign_keys = ON;
 PRAGMA journal_mode = WAL;
@@ -806,3 +841,6 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE INDEX IF NOT EXISTS idx_audit_entity     ON audit_log(entity, entity_key);
 CREATE INDEX IF NOT EXISTS idx_audit_changed_at ON audit_log(changed_at DESC);
 """
+
+SCHEMA += "".join(f"{statement};\n" for statement in SEASON_TABLES)
+SCHEMA += SEASON_NOW_VIEW.format(today="strftime('%m-%d','now','localtime')") + ";\n"

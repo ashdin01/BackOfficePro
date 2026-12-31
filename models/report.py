@@ -103,26 +103,27 @@ def get_reorder_items(dept_id=None, supplier_id=None):
         SELECT p.barcode, p.description, d.name as dept_name,
                sup.name as supplier_name,
                COALESCE(s.quantity, 0) as on_hand,
-               p.reorder_point,
-               COALESCE(p.reorder_max, 0) as reorder_max,
+               COALESCE(sn.min_qty, p.reorder_point) AS reorder_point,
+               COALESCE(sn.max_qty, p.reorder_max, 0) as reorder_max,
                p.unit, p.cost_price,
                CASE
-                   WHEN COALESCE(p.reorder_max, 0) > 0
-                   THEN MAX(1, COALESCE(p.reorder_max, 0) - MAX(0, COALESCE(s.quantity, 0)))
+                   WHEN COALESCE(sn.max_qty, p.reorder_max, 0) > 0
+                   THEN MAX(1, COALESCE(sn.max_qty, p.reorder_max, 0) - MAX(0, COALESCE(s.quantity, 0)))
                    ELSE 0
                END as suggested_qty,
                CASE
-                   WHEN COALESCE(p.reorder_max, 0) > 0
-                   THEN MAX(1, COALESCE(p.reorder_max, 0) - MAX(0, COALESCE(s.quantity, 0))) * p.cost_price
+                   WHEN COALESCE(sn.max_qty, p.reorder_max, 0) > 0
+                   THEN MAX(1, COALESCE(sn.max_qty, p.reorder_max, 0) - MAX(0, COALESCE(s.quantity, 0))) * p.cost_price
                    ELSE 0
                END as order_cost
         FROM products p
         LEFT JOIN stock_on_hand s ON p.barcode = s.barcode
         LEFT JOIN departments d ON p.department_id = d.id
         LEFT JOIN suppliers sup ON p.supplier_id = sup.id
+        LEFT JOIN season_now sn ON sn.barcode = p.barcode
         WHERE p.active = 1
-          AND COALESCE(s.quantity, 0) < p.reorder_point
-          AND p.reorder_point > 0
+          AND COALESCE(s.quantity, 0) < COALESCE(sn.min_qty, p.reorder_point)
+          AND COALESCE(sn.min_qty, p.reorder_point) > 0
     """
     params = []
     if dept_id:

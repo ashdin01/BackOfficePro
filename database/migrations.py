@@ -7,6 +7,7 @@ import sqlite3
 import sys
 
 from database.connection import get_connection
+from database.schema import SEASON_NOW_VIEW, SEASON_TABLES
 
 # Oldest schema version this code can upgrade.  Migrations below it were removed
 # (they only ever ran on databases that have long since passed them), and new
@@ -1127,6 +1128,15 @@ def migrate_v95(conn):
     conn.commit()
 
 
+def migrate_v96(conn):
+    """Seasonal Min/Max: yearly date ranges that override a product's levels."""
+    for statement in SEASON_TABLES:
+        conn.execute(statement)
+    conn.execute("DROP VIEW IF EXISTS season_now")
+    conn.execute(SEASON_NOW_VIEW.format(today="strftime('%m-%d','now','localtime')"))
+    conn.commit()
+
+
 _MIGRATIONS: dict[int, tuple] = {
     55: (migrate_v55, "no_negative_soh flag on departments (FRESH on); db_meta dedupe"),
     56: (migrate_v56, "online_available flag on products for shop.littleredapple.com.au"),
@@ -1169,4 +1179,5 @@ _MIGRATIONS: dict[int, tuple] = {
     93: (migrate_v93, "specials and special_items; start/end dates on bundles"),
     94: (migrate_v94, "notes with due dates for Upcoming Tasks"),
     95: (migrate_v95, "unique PLU per product; clears existing duplicates"),
+    96: (migrate_v96, "seasons and season_levels for seasonal Min/Max; season_now view"),
 }

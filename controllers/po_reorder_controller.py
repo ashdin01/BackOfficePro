@@ -2,6 +2,7 @@
 from utils.quantity import pack_size, as_qty
 import math
 from datetime import date, timedelta
+import models.season as season_model
 import models.po_lines as lines_model
 import models.sales_daily as sales_daily_model
 import models.product_queries as product_queries_model
@@ -382,7 +383,8 @@ def lookup_product_for_po(barcode, po_id, supplier_id, unit_mode) -> dict | None
 
     soh          = stock_model.get_by_barcode(barcode)
     on_hand      = as_qty(soh['quantity']) if soh else 0
-    reorder_max  = int(product['reorder_max']) if product['reorder_max'] else 0
+    season       = season_model.get_current([product['barcode']]).get(product['barcode'])
+    reorder_max  = int((season['max_qty'] if season else product['reorder_max']) or 0)
     # Prefer this supplier's own SKU/pack size over the product's default —
     # a product can be linked to multiple suppliers with different codes
     # and pack sizes (e.g. a case of 12 from one, a case of 6 from another).
@@ -396,7 +398,7 @@ def lookup_product_for_po(barcode, po_id, supplier_id, unit_mode) -> dict | None
         pack_unit    = product['pack_unit'] or 'EA'
         buy_unit     = 'Carton'
         supplier_sku = product['supplier_sku'] or ''
-    reorder_point = int(product['reorder_point'])
+    reorder_point = int(season['min_qty'] if season else product['reorder_point'])
 
     if unit_mode:
         suggested_qty = 1

@@ -60,10 +60,11 @@ def get_by_barcode(barcode):
 def get_all_with_product():
     with db_conn() as conn:
         return conn.execute("""
-            SELECT s.*, p.description, p.reorder_point, p.reorder_qty, d.name as dept_name
+            SELECT s.*, p.description, COALESCE(sn.min_qty, p.reorder_point) AS reorder_point, p.reorder_qty, d.name as dept_name
             FROM stock_on_hand s
             JOIN products p     ON s.barcode = p.barcode
             JOIN departments d  ON p.department_id = d.id
+            LEFT JOIN season_now sn ON sn.barcode = p.barcode
             WHERE p.active = 1
             ORDER BY d.name, p.description
         """).fetchall()
@@ -72,13 +73,14 @@ def get_all_with_product():
 def get_below_reorder():
     with db_conn() as conn:
         return conn.execute("""
-            SELECT s.barcode, p.description, s.quantity, p.reorder_point, p.reorder_qty,
+            SELECT s.barcode, p.description, s.quantity, COALESCE(sn.min_qty, p.reorder_point) AS reorder_point, p.reorder_qty,
                    sup.name as supplier_name, d.name as dept_name
             FROM stock_on_hand s
             JOIN products p     ON s.barcode = p.barcode
             JOIN departments d  ON p.department_id = d.id
             LEFT JOIN suppliers sup ON p.supplier_id = sup.id
-            WHERE s.quantity < p.reorder_point AND p.active = 1
+            LEFT JOIN season_now sn ON sn.barcode = p.barcode
+            WHERE s.quantity < COALESCE(sn.min_qty, p.reorder_point) AND p.active = 1
             ORDER BY p.description
         """).fetchall()
 

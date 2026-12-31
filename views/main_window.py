@@ -114,6 +114,7 @@ class MainWindow(QMainWindow):
             ("Bun&dles",           9),
             ("K&its",             13),
             ("&Notes",            14),
+            ("S&easons",          15),
         ]
         _role = self.current_user.get("role", "STAFF")
 
@@ -253,6 +254,7 @@ class MainWindow(QMainWindow):
         from views.specials.special_list import SpecialList
         from views.kits.kit_window import KitWindow
         from views.notes.note_list import NoteList
+        from views.seasons.season_list import SeasonList
 
         screen_classes = [
             ("HomeScreen",        lambda: HomeScreen(on_navigate=self._switch)),
@@ -270,6 +272,7 @@ class MainWindow(QMainWindow):
             ("SpecialList",       lambda: SpecialList()),
             ("KitWindow",         lambda: KitWindow()),
             ("NoteList",          lambda: NoteList()),
+            ("SeasonList",        lambda: SeasonList()),
         ]
 
         self.screens = []
@@ -422,6 +425,7 @@ class MainWindow(QMainWindow):
             Qt.Key.Key_C:     12,
             Qt.Key.Key_I:     13,
             Qt.Key.Key_N:     14,
+            Qt.Key.Key_E:     15,
             Qt.Key.Key_Escape: 0,
         }
         if event.key() in nav:

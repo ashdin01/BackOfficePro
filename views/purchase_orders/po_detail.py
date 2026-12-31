@@ -17,6 +17,7 @@ import config.styles as styles
 import controllers.purchase_order_controller as po_controller
 import controllers.product_controller as product_ctrl
 import controllers.supplier_controller as supplier_ctrl
+import controllers.season_controller as season_ctrl
 from config.constants import PO_STATUS_SENT
 from datetime import date, timedelta
 import csv
@@ -469,6 +470,10 @@ class PODetail(BaseView):
 
         product_map = product_ctrl.get_products_by_barcodes(barcodes)
         soh_map     = product_ctrl.get_soh_by_barcodes(barcodes)
+        for barcode, season in season_ctrl.get_current(barcodes).items():
+            if barcode in product_map:
+                product_map[barcode] = {**dict(product_map[barcode]),
+                                        'reorder_point': season['min_qty']}
         sales_map   = po_controller.get_sales_for_barcodes_range(barcodes, d_from, d_to)
         # Per-supplier SKU/pack size — a product can be linked to
         # multiple suppliers with different codes/pack sizes, so this PO

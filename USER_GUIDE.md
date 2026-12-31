@@ -15,13 +15,14 @@
 11. [Reports](#reports)
 12. [Specials, Bundles and Kits](#specials-bundles-and-kits)
 13. [Notes](#notes)
-14. [Stocktake](#stocktake)
-15. [Stock Adjust](#stock-adjust)
-16. [Phone App and Tills](#phone-app-and-tills)
-17. [Settings](#settings)
-18. [Backup & Restore](#backup--restore)
-19. [User Roles & Permissions](#user-roles--permissions)
-20. [Keyboard Reference](#keyboard-reference)
+14. [Seasons](#seasons)
+15. [Stocktake](#stocktake)
+16. [Stock Adjust](#stock-adjust)
+17. [Phone App and Tills](#phone-app-and-tills)
+18. [Settings](#settings)
+19. [Backup & Restore](#backup--restore)
+20. [User Roles & Permissions](#user-roles--permissions)
+21. [Keyboard Reference](#keyboard-reference)
 
 ---
 
@@ -80,6 +81,7 @@ The sidebar lists the screens. Click one, or press its key when you are not typi
 | Bundles | `B` |
 | Kits | `I` |
 | Notes | `N` |
+| Seasons | `E` |
 
 `Esc` returns to Home. On the Products screen, `N` adds a new product.
 
@@ -413,6 +415,23 @@ Reminders with a description and an action date. A note appears under Upcoming T
 
 ---
 
+## Seasons
+
+**Admin and Manager only.**
+
+Seasonal Min/Max levels for products that sell more at certain times of the year. Between a season's two dates (both included) its levels replace a product's normal Min/Max. It repeats every year and may run over New Year. Normal levels are not changed.
+
+1. **Seasons → Add Season**, then enter a name and the **From** and **To** days.
+2. Add products with **Add supplier's products**, **Add group's products**, or by typing a barcode or PLU.
+3. Type each Season Min and Season Max, or choose a number and **Apply to all rows** to set both to the normal Max plus that number.
+4. **Save**.
+
+While a season is on, purchase orders, the reorder report, low-stock counts and the phone order list use its levels, and Product Detail shows them under **In season now**. Stock already on order still counts, so an order may be smaller than Max less stock on hand.
+
+The season must still be running on the day you create the last order for it. Where two seasons cover the same product on the same day, the higher levels are used. To pause a season, untick **Season is switched on**.
+
+---
+
 ## Stocktake
 
 **Admin and Manager only.**
@@ -595,7 +614,7 @@ Missing product images are restored from the `images` folder beside the file. A 
 | Suppliers, Departments, Purchase Orders | Yes | Yes | No |
 | A/Receivable, Total Sales | Yes | Yes | No |
 | Stocktake, Stock Adjust | Yes | Yes | No |
-| Specials, Bundles, Kits, Notes | Yes | Yes | No |
+| Specials, Bundles, Kits, Notes, Seasons | Yes | Yes | No |
 | Backup and Restore | Yes | Yes | Yes |
 | Settings and Updates | Yes | No | No |
 

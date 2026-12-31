@@ -18,6 +18,7 @@ from views.widgets.text_popup import (
 )
 import config.styles as styles
 import os, shutil
+import controllers.season_controller as season_ctrl
 import controllers.product_controller as product_controller
 import controllers.department_controller as dept_ctrl
 import controllers.supplier_controller as supplier_ctrl
@@ -289,6 +290,14 @@ class ProductEdit(KeyboardMixin, QWidget):
 
         r, self.lbl_reorder_max = self._ro_row("Reorder Max", int(self._reorder_max), self._edit_reorder_max)
         right_col.addLayout(r)
+
+        season = season_ctrl.get_current([self.barcode]).get(self.barcode)
+        if season:
+            label = QLabel(f"Min {as_qty(season['min_qty'])} / Max {as_qty(season['max_qty'])}"
+                           f"  ({season['season_name']})")
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setStyleSheet("font-weight: bold;")
+            right_col.addLayout(self._info_row("In season now", label))
 
         soh = product_controller.get_soh_by_barcode(self.barcode)
         soh_qty = as_qty(soh["quantity"]) if soh else 0
